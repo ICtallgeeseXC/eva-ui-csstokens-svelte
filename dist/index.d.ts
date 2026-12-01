@@ -5,6 +5,7 @@ export { default as EvaEnergyVisualizer } from './components/EvaEnergyVisualizer
 export { default as EvaEqPillars } from './components/EvaEqPillars.svelte';
 export { default as EvaPhaseScope } from './components/EvaPhaseScope.svelte';
 export { default as EvaCircuitVisualizer } from './components/EvaCircuitVisualizer.svelte';
+export { default as EvaRadarSweep } from './components/EvaRadarSweep.svelte';
 export { default as EvaAudioController } from './components/EvaAudioController.svelte';
 export { default as EvaWaveform } from './components/EvaWaveform.svelte';
 export { default as EvaMagiPanel, type MagiNode } from './components/EvaMagiPanel.svelte';

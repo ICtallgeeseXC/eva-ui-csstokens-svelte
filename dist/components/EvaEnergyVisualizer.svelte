@@ -430,34 +430,16 @@
 		</div>
 	</div>
 
-	<!-- Separate focused bottom HUD telemetry boxes (strict monospace + non-truncating widths) -->
+	<!-- Single crisp footer readout (auto-sized, zero ellipsis) -->
 	<div class="ev-ftr">
-		<EvaHudBox
-			size="xs"
-			color="#ff941a"
-			text={`BASS: ${String(Math.round(bassPct)).padStart(3, '0')}%`}
-			width="82px"
-			mono
-		/>
-		<EvaHudBox
-			size="xs"
-			color="#fff275"
-			borderColor="#ff941a"
-			text={`CH-L: ${String(Math.round(liveL * 100)).padStart(3, '0')}%`}
-			subtext={`CH-R: ${String(Math.round(liveR * 100)).padStart(3, '0')}%`}
-			width="84px"
-			mono
-		/>
 		<EvaHudBox
 			size="xs"
 			color="#fff275"
 			borderColor="#ff941a"
 			text="CENTROID:"
 			subtext={`${String(centroidHz).padStart(5, '0')} Hz`}
-			width="86px"
 			mono
 		/>
-		<EvaHudBox size="md" color="#ff941a" text="OBSERVED BY MAGI" />
 	</div>
 
 	{#if showControls}
@@ -507,6 +489,7 @@
 		position: absolute;
 		top: 0.25rem;
 		left: 0.35rem;
+		transform-origin: top left;
 		pointer-events: none;
 	}
 
@@ -514,6 +497,7 @@
 		position: absolute;
 		top: 29%;
 		left: 11%;
+		transform-origin: left center;
 		pointer-events: none;
 	}
 
@@ -521,6 +505,7 @@
 		position: absolute;
 		top: 34%;
 		right: 17%;
+		transform-origin: right center;
 		pointer-events: none;
 	}
 
@@ -532,6 +517,7 @@
 		flex-direction: column;
 		align-items: flex-end;
 		gap: 0.2rem;
+		transform-origin: top right;
 		pointer-events: none;
 	}
 
@@ -541,6 +527,7 @@
 		align-items: center;
 		justify-content: flex-end;
 		gap: 0.45rem;
+		transform-origin: left center;
 	}
 
 	.ev-ch-txt {
@@ -563,6 +550,34 @@
 		font-weight: 700;
 		color: var(--eva-text-muted);
 		margin-left: auto;
+	}
+
+	@container (min-width: 680px) {
+		.ev-hud-tl,
+		.ev-hud-tr,
+		.ev-hud-mid-l,
+		.ev-hud-mid-r {
+			transform: scale(1.22);
+		}
+
+		.ev-ftr :global(.eva-hud-box) {
+			transform: scale(1.18);
+			transform-origin: left center;
+		}
+	}
+
+	@container (min-width: 860px) {
+		.ev-hud-tl,
+		.ev-hud-tr,
+		.ev-hud-mid-l,
+		.ev-hud-mid-r {
+			transform: scale(1.42);
+		}
+
+		.ev-ftr :global(.eva-hud-box) {
+			transform: scale(1.32);
+			transform-origin: left center;
+		}
 	}
 
 	@container (max-width: 520px) {

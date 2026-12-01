@@ -11,6 +11,7 @@
 		EvaPanel,
 		EvaPatternMatrix,
 		EvaPhaseScope,
+		EvaRadarSweep,
 		EvaTitleCard
 	} from '$lib';
 
@@ -26,7 +27,8 @@
 		{ idx: 1, code: 'SEQ_009:R', camCode: 'X01', title: '7-BAND NEURAL EQ PILLARS' },
 		{ idx: 2, code: 'SEQ_010:R', camCode: 'X02', title: 'PHASE CONTOUR SCOPE' },
 		{ idx: 3, code: 'SEQ_008:R', camCode: 'X03', title: 'CIRCUIT RELAY MATRIX' },
-		{ idx: 4, code: 'SPEC-02', camCode: 'X04', title: 'AT-FIELD SPECTRUM BARS' }
+		{ idx: 4, code: 'SPEC-02', camCode: 'X04', title: 'AT-FIELD SPECTRUM BARS' },
+		{ idx: 5, code: 'RADAR:R', camCode: 'X05', title: 'RADAR SWEEP SPECTRUM' }
 	];
 
 	let channels = $state<VizChannel[]>([...DEFAULT_CHANNELS]);
@@ -443,8 +445,15 @@
 							externalAnalyser={activeAnalyser}
 							externalTrackLabel={activeTrack}
 						/>
-					{:else}
+					{:else if currentChannel.idx === 4}
 						<EvaPatternMatrix
+							showControls={false}
+							externalPlaying={activePlaying}
+							externalAnalyser={activeAnalyser}
+							externalTrackLabel={activeTrack}
+						/>
+					{:else}
+						<EvaRadarSweep
 							showControls={false}
 							externalPlaying={activePlaying}
 							externalAnalyser={activeAnalyser}
@@ -621,6 +630,7 @@
 	.viz-stage :global(.eq-wrap),
 	.viz-stage :global(.ps-wrap),
 	.viz-stage :global(.cv-wrap),
+	.viz-stage :global(.rs-wrap),
 	.viz-stage :global(.eva-pattern) {
 		width: 100%;
 		height: 100%;
@@ -635,7 +645,8 @@
 	.viz-stage :global(.ev-stage),
 	.viz-stage :global(.eq-svg),
 	.viz-stage :global(.ps-canvas),
-	.viz-stage :global(.cv-svg) {
+	.viz-stage :global(.cv-svg),
+	.viz-stage :global(.rs-svg) {
 		max-height: 100%;
 		width: 100%;
 		object-fit: contain;

@@ -92,6 +92,7 @@ Switchable globally via `[data-eva-theme="..."]` in [`src/lib/styles/tokens.css`
 - `EvaPhaseScope` — `SEQ_010:R` Lissajous / phase contour scope
 - `EvaCircuitVisualizer` — `SEQ_008:R` circuit relay matrix
 - `EvaPatternMatrix` — `SPEC-02` A.T. Field spectrum bars
+- `EvaRadarSweep` — `RADAR:R` radial 72-bearing spectrum dial with a phosphor-persistence sweep arm, fading trail, and red/gold clip blips
 - `EvaWaveform` · `EvaClockTimer`
 
 </details>

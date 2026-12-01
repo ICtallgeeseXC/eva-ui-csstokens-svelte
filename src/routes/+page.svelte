@@ -44,6 +44,7 @@
 		EvaPatternMatrix,
 		EvaPhaseScope,
 		EvaProgressBar,
+		EvaRadarSweep,
 		EvaRadioGroup,
 		EvaRulerScale,
 		EvaSeekBar,
@@ -78,6 +79,7 @@
 	import EvaEqPillarsRaw from '$lib/components/EvaEqPillars.svelte?raw';
 	import EvaPhaseScopeRaw from '$lib/components/EvaPhaseScope.svelte?raw';
 	import EvaCircuitVisualizerRaw from '$lib/components/EvaCircuitVisualizer.svelte?raw';
+	import EvaRadarSweepRaw from '$lib/components/EvaRadarSweep.svelte?raw';
 	import EvaAudioControllerRaw from '$lib/components/EvaAudioController.svelte?raw';
 	import EvaWaveformRaw from '$lib/components/EvaWaveform.svelte?raw';
 	import EvaMagiPanelRaw from '$lib/components/EvaMagiPanel.svelte?raw';
@@ -326,6 +328,10 @@
 		circuitViz: {
 			usage: `<!-- Inspired by SEQ_008 (Re-Sound-Design Pt.1 Circuit Audio Matrix) -->\n<EvaCircuitVisualizer audioSrc="/audio/nerv-pulse.mp3" />`,
 			source: EvaCircuitVisualizerRaw
+		},
+		radarSweep: {
+			usage: `<!-- Radial spectrum + phosphor sweep, inspired by radar/pattern-detection sequences -->\n<EvaRadarSweep audioSrc="/audio/nerv-pulse.mp3" bars={72} sweepSpeed={1.1} />`,
+			source: EvaRadarSweepRaw
 		},
 		audioController: {
 			usage: `<!-- Standalone audio deck composed from EvaFrame, EvaTransportButton, EvaSeekBar, EvaSegmentDisplay, EvaLedIndicator & EvaHudBox -->\n<EvaAudioController audioSrc="/audio/nerv-pulse.mp3" />`,
@@ -865,6 +871,20 @@ import 'eva-ui/base.css';
 				externalTrackLabel={controllerTrack}
 			/>
 			{@render codeDrawer('phaseScope')}
+		</EvaPanel>
+	</div>
+
+	<div class="grid-2">
+		<EvaPanel title="RADAR SWEEP SPECTRUM VISUALIZER" code="SEQ_RADAR:R">
+			{#snippet actions()}
+				{@render codeBtn('radarSweep')}
+			{/snippet}
+			<EvaRadarSweep
+				externalPlaying={controllerPlaying}
+				externalAnalyser={controllerAnalyser}
+				externalTrackLabel={controllerTrack}
+			/>
+			{@render codeDrawer('radarSweep')}
 		</EvaPanel>
 	</div>
 
