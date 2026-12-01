@@ -27,6 +27,7 @@
 		EvaFrame,
 		EvaHazardStrip,
 		EvaHexGrid,
+		EvaHexSpectrum,
 		EvaHudBox,
 		EvaHudOverlay,
 		EvaIcon,
@@ -80,6 +81,7 @@
 	import EvaPhaseScopeRaw from '$lib/components/EvaPhaseScope.svelte?raw';
 	import EvaCircuitVisualizerRaw from '$lib/components/EvaCircuitVisualizer.svelte?raw';
 	import EvaRadarSweepRaw from '$lib/components/EvaRadarSweep.svelte?raw';
+	import EvaHexSpectrumRaw from '$lib/components/EvaHexSpectrum.svelte?raw';
 	import EvaAudioControllerRaw from '$lib/components/EvaAudioController.svelte?raw';
 	import EvaWaveformRaw from '$lib/components/EvaWaveform.svelte?raw';
 	import EvaMagiPanelRaw from '$lib/components/EvaMagiPanel.svelte?raw';
@@ -332,6 +334,10 @@
 		radarSweep: {
 			usage: `<!-- Radial spectrum + phosphor sweep, inspired by radar/pattern-detection sequences -->\n<EvaRadarSweep audioSrc="/audio/nerv-pulse.mp3" bars={72} sweepSpeed={1.1} />`,
 			source: EvaRadarSweepRaw
+		},
+		hexSpectrum: {
+			usage: `<!-- Inspired by SEQ_188 (SIGMA UNIT / 87th PROTEIN WALL honeycomb mesh + acoustic corrosion ripples) -->\n<EvaHexSpectrum audioSrc="/audio/nerv-pulse.mp3" hexRadius={11} rippleStrength={1} />`,
+			source: EvaHexSpectrumRaw
 		},
 		audioController: {
 			usage: `<!-- Standalone audio deck composed from EvaFrame, EvaTransportButton, EvaSeekBar, EvaSegmentDisplay, EvaLedIndicator & EvaHudBox -->\n<EvaAudioController audioSrc="/audio/nerv-pulse.mp3" />`,
@@ -885,6 +891,17 @@ import 'eva-ui/base.css';
 				externalTrackLabel={controllerTrack}
 			/>
 			{@render codeDrawer('radarSweep')}
+		</EvaPanel>
+		<EvaPanel title="PROTEIN WALL HEX MATRIX VISUALIZER" code="SEQ_188:B">
+			{#snippet actions()}
+				{@render codeBtn('hexSpectrum')}
+			{/snippet}
+			<EvaHexSpectrum
+				externalPlaying={controllerPlaying}
+				externalAnalyser={controllerAnalyser}
+				externalTrackLabel={controllerTrack}
+			/>
+			{@render codeDrawer('hexSpectrum')}
 		</EvaPanel>
 	</div>
 

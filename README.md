@@ -93,6 +93,7 @@ Switchable globally via `[data-eva-theme="..."]` in [`src/lib/styles/tokens.css`
 - `EvaCircuitVisualizer` — `SEQ_008:R` circuit relay matrix
 - `EvaPatternMatrix` — `SPEC-02` A.T. Field spectrum bars
 - `EvaRadarSweep` — `RADAR:R` radial 72-bearing spectrum dial with a phosphor-persistence sweep arm, fading trail, and red/gold clip blips
+- `EvaHexSpectrum` — `SEQ_188:B` Protein Wall violet-cyan-green hexagonal honeycomb FFT matrix with bass-triggered corrosion shockwaves and `SIGMA UNIT` / `POLLUTED AREA` HUD callouts
 - `EvaWaveform` · `EvaClockTimer`
 
 </details>

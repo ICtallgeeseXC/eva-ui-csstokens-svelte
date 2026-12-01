@@ -5,6 +5,7 @@
 		EvaCircuitVisualizer,
 		EvaEnergyVisualizer,
 		EvaEqPillars,
+		EvaHexSpectrum,
 		EvaHudBox,
 		EvaHudOverlay,
 		EvaLedIndicator,
@@ -28,7 +29,8 @@
 		{ idx: 2, code: 'SEQ_010:R', camCode: 'X02', title: 'PHASE CONTOUR SCOPE' },
 		{ idx: 3, code: 'SEQ_008:R', camCode: 'X03', title: 'CIRCUIT RELAY MATRIX' },
 		{ idx: 4, code: 'SPEC-02', camCode: 'X04', title: 'AT-FIELD SPECTRUM BARS' },
-		{ idx: 5, code: 'RADAR:R', camCode: 'X05', title: 'RADAR SWEEP SPECTRUM' }
+		{ idx: 5, code: 'RADAR:R', camCode: 'X05', title: 'RADAR SWEEP SPECTRUM' },
+		{ idx: 6, code: 'SEQ_188:B', camCode: 'X06', title: 'PROTEIN WALL HEX MATRIX' }
 	];
 
 	let channels = $state<VizChannel[]>([...DEFAULT_CHANNELS]);
@@ -452,8 +454,15 @@
 							externalAnalyser={activeAnalyser}
 							externalTrackLabel={activeTrack}
 						/>
-					{:else}
+					{:else if currentChannel.idx === 5}
 						<EvaRadarSweep
+							showControls={false}
+							externalPlaying={activePlaying}
+							externalAnalyser={activeAnalyser}
+							externalTrackLabel={activeTrack}
+						/>
+					{:else}
+						<EvaHexSpectrum
 							showControls={false}
 							externalPlaying={activePlaying}
 							externalAnalyser={activeAnalyser}
@@ -631,6 +640,7 @@
 	.viz-stage :global(.ps-wrap),
 	.viz-stage :global(.cv-wrap),
 	.viz-stage :global(.rs-wrap),
+	.viz-stage :global(.hx-wrap),
 	.viz-stage :global(.eva-pattern) {
 		width: 100%;
 		height: 100%;
@@ -658,8 +668,9 @@
 		padding-right: 7.5rem;
 	}
 
-	/* Keep top-left HUD title clear of camcorder || / ▶ indicator */
-	.viz-stage :global(.ev-hud-tl) {
+	/* Keep top-left HUD titles clear of camcorder || / ▶ indicator */
+	.viz-stage :global(.ev-hud-tl),
+	.viz-stage :global(.hx-hud-tl) {
 		left: 3.4rem;
 	}
 
