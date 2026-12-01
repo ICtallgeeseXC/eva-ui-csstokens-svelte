@@ -383,7 +383,6 @@
 		<canvas
 			bind:this={canvasEl}
 			class="hx-canvas"
-			role="img"
 			aria-label="Protein Wall Hex Spectrum Visualizer"
 		></canvas>
 
