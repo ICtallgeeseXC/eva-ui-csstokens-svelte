@@ -8,6 +8,7 @@
 	interface Props {
 		audioSrc?: string;
 		beamSensitivity?: number;
+		orbitSpeed?: number;
 		showLabels?: boolean;
 		showControls?: boolean;
 		externalAnalyser?: AnalyserNode | null;
@@ -18,6 +19,7 @@
 	let {
 		audioSrc = '/audio/nerv-pulse.mp3',
 		beamSensitivity = 1,
+		orbitSpeed = 1,
 		showLabels = true,
 		showControls = true,
 		externalAnalyser = null,
@@ -70,15 +72,35 @@
 		b: number;
 	}
 
-	/** 3D perspective projection matching the tilted EoE MAGI network camera */
-	function project(wx: number, wy: number, wz: number): Point2D {
-		const fov = 340;
-		const camZ = 4.6;
-		const depth = camZ + wz;
-		const scale = fov / Math.max(1.2, depth);
+	/** True 3D isometric-perspective camera with live yaw, pitch, and pan */
+	function project(
+		wx: number,
+		wy: number,
+		wz: number,
+		yaw = 0.24,
+		pitch = 0.54,
+		panX = 0,
+		camDist = 5.4
+	): Point2D {
+		// 1) Yaw around Y axis (horizontal 3D orbit)
+		const cy = Math.cos(yaw);
+		const sy = Math.sin(yaw);
+		const x1 = wx * cy - wz * sy + panX;
+		const z1 = wx * sy + wz * cy;
+
+		// 2) Pitch around X axis (isometric elevation tilt)
+		const cp = Math.cos(pitch);
+		const sp = Math.sin(pitch);
+		const y2 = wy * cp - z1 * sp;
+		const z2 = wy * sp + z1 * cp;
+
+		// 3) Perspective divide
+		const fov = 370;
+		const depth = Math.max(1.6, camDist + z2);
+		const scale = fov / depth;
 		return {
-			x: W * 0.5 + wx * scale,
-			y: H * 0.52 + (wy + wz * 0.34) * scale * 0.62,
+			x: W * 0.5 + x1 * scale,
+			y: H * 0.53 + y2 * scale,
 			scale
 		};
 	}
@@ -151,15 +173,15 @@
 	function buildTopology() {
 		// Tier 0: Single large hovering white/rose apex hexagon
 		const apexCodes = ['62', '53', '63', '74', '73', '48'];
-		const apexR = 1.95;
-		const apexY = -1.62;
-		const apexZ = -0.35;
+		const apexR = 1.65;
+		const apexY = -1.18;
+		const apexZ = -0.1;
 		const tier0: NetNode[] = [];
 		const tier0Edges: Edge[] = [];
 		for (let i = 0; i < 6; i++) {
-			const a = (Math.PI / 3) * i - Math.PI * 0.68;
-			const wx = Math.cos(a) * apexR * 1.15;
-			const wz = apexZ + Math.sin(a) * apexR * 0.72;
+			const a = (Math.PI / 3) * i - Math.PI * 0.5;
+			const wx = Math.cos(a) * apexR;
+			const wz = apexZ + Math.sin(a) * apexR;
 			tier0.push({
 				id: apexCodes[i],
 				wx,
@@ -174,9 +196,9 @@
 		}
 
 		// Tier 1: Mid bright ice-cyan perspective hex lattice
-		const t1 = buildHexLayer(7, 4, 0.78, -0.05, 0.2, 140, 3, 24);
+		const t1 = buildHexLayer(7, 5, 0.72, 0.05, 0.0, 140, 3, 24);
 		// Tier 2: Deep steel-teal sub-lattice
-		const t2 = buildHexLayer(9, 5, 0.56, 0.85, 0.45, 1040, 4, 24);
+		const t2 = buildHexLayer(9, 6, 0.52, 0.88, 0.05, 1040, 4, 24);
 
 		// Wire Apex -> nearest 5 Tier 1 vertices (fan-tree cascades)
 		for (const aNode of tier0) {
@@ -215,6 +237,8 @@
 		const bands = new Float32Array(24);
 		const apexBands = new Float32Array(6);
 		let prev = performance.now();
+		let camTime = 0;
+		let smoothBass = 0;
 		let hudAcc = 0;
 
 		const tick = (now: number) => {
@@ -222,6 +246,7 @@
 			prev = now;
 
 			const activeNode = isPlaying ? analyser : externalPlaying ? externalAnalyser : null;
+			let bassNow = 0;
 
 			if (activeNode) {
 				if (!freqBuf || freqBuf.length !== activeNode.frequencyBinCount) {
@@ -249,11 +274,13 @@
 					const target = gated === 0 ? 0 : Math.min(1.25, Math.pow(gated, 1.32));
 					const rate = target > bands[b] ? 22 : 7.5;
 					bands[b] += (target - bands[b]) * Math.min(1, dt * rate);
+					if (b < 4) bassNow += bands[b];
 				}
+				bassNow /= 4;
 
 				for (let a = 0; a < 6; a++) {
 					const target =
-						(bands[a * 2] * 0.5 + bands[a * 2 + 1] * 0.35 + bands[Math.min(23, a * 3 + 6)] * 0.25);
+						bands[a * 2] * 0.5 + bands[a * 2 + 1] * 0.35 + bands[Math.min(23, a * 3 + 6)] * 0.25;
 					const rate = target > apexBands[a] ? 24 : 8;
 					apexBands[a] += (target - apexBands[a]) * Math.min(1, dt * rate);
 				}
@@ -269,17 +296,31 @@
 				}
 			}
 
-			// Update node energies
+			// Advance isometric orbiting / panning 3D camera
+			smoothBass += (bassNow - smoothBass) * Math.min(1, dt * 6);
+			const speedMult = activeNode ? 1.35 + smoothBass * 0.5 : 0.6;
+			camTime += dt * orbitSpeed * speedMult;
+
+			const yaw = 0.22 + Math.sin(camTime * 0.34) * 0.46;
+			const pitch = 0.55 + Math.cos(camTime * 0.23) * 0.08;
+			const panX = Math.cos(camTime * 0.27) * 0.26;
+			const camDist = 5.45 - smoothBass * 0.38;
+
+			// Re-project all 3 tiers in live 3D camera space + update energies
 			for (let i = 0; i < topo.tier0.length; i++) {
-				topo.tier0[i].energy = apexBands[i];
+				const n = topo.tier0[i];
+				n.energy = apexBands[i];
+				n.p = project(n.wx, n.wy, n.wz, yaw, pitch, panX, camDist);
 			}
 			for (let i = 0; i < topo.tier1.length; i++) {
 				const n = topo.tier1[i];
 				n.energy = bands[n.band];
+				n.p = project(n.wx, n.wy, n.wz, yaw, pitch, panX, camDist);
 			}
 			for (let i = 0; i < topo.tier2.length; i++) {
 				const n = topo.tier2[i];
 				n.energy = bands[n.band];
+				n.p = project(n.wx, n.wy, n.wz, yaw, pitch, panX, camDist);
 			}
 
 			// Render 3D perspective MAGI network

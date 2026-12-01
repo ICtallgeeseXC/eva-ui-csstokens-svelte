@@ -1,6 +1,7 @@
 interface Props {
     audioSrc?: string;
     beamSensitivity?: number;
+    orbitSpeed?: number;
     showLabels?: boolean;
     showControls?: boolean;
     externalAnalyser?: AnalyserNode | null;
