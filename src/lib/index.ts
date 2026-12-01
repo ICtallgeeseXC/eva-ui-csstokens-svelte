@@ -7,6 +7,7 @@ export { default as EvaPhaseScope } from './components/EvaPhaseScope.svelte';
 export { default as EvaCircuitVisualizer } from './components/EvaCircuitVisualizer.svelte';
 export { default as EvaRadarSweep } from './components/EvaRadarSweep.svelte';
 export { default as EvaHexSpectrum } from './components/EvaHexSpectrum.svelte';
+export { default as EvaNetworkCascade } from './components/EvaNetworkCascade.svelte';
 export { default as EvaAudioController } from './components/EvaAudioController.svelte';
 export { default as EvaWaveform } from './components/EvaWaveform.svelte';
 export { default as EvaMagiPanel, type MagiNode } from './components/EvaMagiPanel.svelte';

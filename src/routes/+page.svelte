@@ -39,6 +39,7 @@
 		EvaModeStrip,
 		EvaMultiSelect,
 		EvaNervStatusWall,
+		EvaNetworkCascade,
 		EvaPagination,
 		EvaPanel,
 		EvaPatternBlue,
@@ -82,6 +83,7 @@
 	import EvaCircuitVisualizerRaw from '$lib/components/EvaCircuitVisualizer.svelte?raw';
 	import EvaRadarSweepRaw from '$lib/components/EvaRadarSweep.svelte?raw';
 	import EvaHexSpectrumRaw from '$lib/components/EvaHexSpectrum.svelte?raw';
+	import EvaNetworkCascadeRaw from '$lib/components/EvaNetworkCascade.svelte?raw';
 	import EvaAudioControllerRaw from '$lib/components/EvaAudioController.svelte?raw';
 	import EvaWaveformRaw from '$lib/components/EvaWaveform.svelte?raw';
 	import EvaMagiPanelRaw from '$lib/components/EvaMagiPanel.svelte?raw';
@@ -338,6 +340,10 @@
 		hexSpectrum: {
 			usage: `<!-- Inspired by SEQ_188 (SIGMA UNIT / 87th PROTEIN WALL honeycomb mesh + acoustic corrosion ripples) -->\n<EvaHexSpectrum audioSrc="/audio/nerv-pulse.mp3" hexRadius={11} rippleStrength={1} />`,
 			source: EvaHexSpectrumRaw
+		},
+		networkCascade: {
+			usage: `<!-- Inspired by EoE MAGI Hacking 3D perspective hex network + cascading golden neural beams -->\n<EvaNetworkCascade audioSrc="/audio/nerv-pulse.mp3" beamSensitivity={1} showLabels={true} />`,
+			source: EvaNetworkCascadeRaw
 		},
 		audioController: {
 			usage: `<!-- Standalone audio deck composed from EvaFrame, EvaTransportButton, EvaSeekBar, EvaSegmentDisplay, EvaLedIndicator & EvaHudBox -->\n<EvaAudioController audioSrc="/audio/nerv-pulse.mp3" />`,
@@ -902,6 +908,20 @@ import 'eva-ui/base.css';
 				externalTrackLabel={controllerTrack}
 			/>
 			{@render codeDrawer('hexSpectrum')}
+		</EvaPanel>
+	</div>
+
+	<div class="grid-2">
+		<EvaPanel title="MAGI NETWORK CASCADE VISUALIZER" code="MAGI_NET:B">
+			{#snippet actions()}
+				{@render codeBtn('networkCascade')}
+			{/snippet}
+			<EvaNetworkCascade
+				externalPlaying={controllerPlaying}
+				externalAnalyser={controllerAnalyser}
+				externalTrackLabel={controllerTrack}
+			/>
+			{@render codeDrawer('networkCascade')}
 		</EvaPanel>
 	</div>
 
