@@ -477,11 +477,17 @@
 
 	.ev-stage {
 		position: relative;
+		flex: 1 1 auto;
+		min-height: 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
 	}
 
 	.ev-svg {
 		width: 100%;
 		height: auto;
+		max-height: 100%;
 		display: block;
 	}
 
@@ -526,8 +532,10 @@
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: flex-end;
+		flex-shrink: 0;
 		gap: 0.45rem;
-		transform-origin: left center;
+		padding-right: 0.25rem;
+		transform-origin: right center;
 	}
 
 	.ev-ch-txt {
@@ -562,7 +570,7 @@
 
 		.ev-ftr :global(.eva-hud-box) {
 			transform: scale(1.18);
-			transform-origin: left center;
+			transform-origin: right center;
 		}
 	}
 
@@ -576,7 +584,7 @@
 
 		.ev-ftr :global(.eva-hud-box) {
 			transform: scale(1.32);
-			transform-origin: left center;
+			transform-origin: right center;
 		}
 	}
 
