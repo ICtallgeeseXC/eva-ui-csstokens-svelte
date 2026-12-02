@@ -217,9 +217,8 @@
 					}
 					const count = Math.max(1, hi - lo);
 					const avg = sum / count / 255;
-					const top4Avg = (pk1 + pk2 + pk3 + pk4) / (4 * 255);
-					// Top 4 bins (2/3) + band avg (1/3)
-					const combined = (top4Avg * 2 + avg) / 3;
+					// Top 4 bins + band avg, equal 1/5 weight each (avg = 1/5 of output)
+					const combined = ((pk1 + pk2 + pk3 + pk4) / 255 + avg) / 5;
 					const gated = combined <= 0.055 ? 0 : (combined - 0.055) / 0.945;
 					const target = gated === 0 ? 0 : Math.min(1, Math.pow(gated, 0.88));
 
