@@ -81,16 +81,35 @@
 		let t = 0;
 
 		const maxRows = 44;
-		// Ring buffer of elevation rows (back-to-front propagation)
-		const history: Float32Array[] = Array.from({ length: maxRows }, () => new Float32Array(COLS));
-		const currentRow = new Float32Array(COLS);
-		let rowShiftAcc = 0;
+		const bandLevels = new Float32Array(32);
+
+		// Fixed 3D GeoFront crater/basin topographic heightmap (normalized nx, depthFrac -> elevation)
+		function craterHeight(nx: number, nz: number): number {
+			// Distance from crater center (0.5, 0.52)
+			const dx = (nx - 0.5) * 2.0;
+			const dz = (nz - 0.52) * 2.0;
+			const dist = Math.hypot(dx * 0.92, dz * 1.15);
+
+			// Basin dip in center + raised crater rim around dist ~ 0.65..0.95 + outer ridges
+			const basin = -14 * Math.exp(-Math.pow(dist / 0.42, 2));
+			const rim = 17 * Math.exp(-Math.pow((dist - 0.78) / 0.28, 2));
+			// Asymmetric mountain ridges matching Frames 3 & 4 (higher left/back-right walls)
+			const flankL = 13 * Math.exp(-Math.pow((nx - 0.08) / 0.22, 2)) * (0.55 + 0.45 * Math.sin(nz * 5.2));
+			const flankR = 11 * Math.exp(-Math.pow((nx - 0.92) / 0.24, 2)) * (0.5 + 0.5 * Math.cos(nz * 4.6));
+			const detail =
+				Math.sin(nx * 14.5 + nz * 6.2) * 2.6 +
+				Math.cos(nx * 23.0 - nz * 11.4) * 1.3 +
+				Math.sin(nx * 7.8 - nz * 9.5) * 3.1;
+			return 16 + basin + rim + flankL + flankR + detail;
+		}
 
 		// Wipe state: 0 = full TV static snow, 1 = full terrain revealed
 		let wipe = 0;
 		let silenceTimer = 2;
 		let smoothBass = 0;
+		let smoothMid = 0;
 		let spikeVal = 0;
+		let resonancePhase = 0;
 		let snowFrameAcc = 0;
 
 		const tick = (now: number) => {
@@ -103,6 +122,7 @@
 
 			let avgSignal = 0;
 			let bass = 0;
+			let mid = 0;
 
 			if (activeNode) {
 				if (!freqBuf || freqBuf.length !== activeNode.frequencyBinCount) {
@@ -115,35 +135,39 @@
 				activeNode.getByteTimeDomainData(timeBuf);
 
 				const binCount = freqBuf.length;
-				const tLen = timeBuf.length;
+				for (let b = 0; b < 32; b++) {
+					const i0 = Math.max(1, Math.floor(Math.pow(b / 32, 1.52) * 100));
+					const i1 = Math.max(i0 + 1, Math.floor(Math.pow((b + 1) / 32, 1.52) * 100));
+					let sum = 0;
+					let pk = 0;
+					for (let k = i0; k < i1 && k < binCount; k++) {
+						const v = freqBuf[k] ?? 0;
+						sum += v;
+						if (v > pk) pk = v;
+					}
+					const avg = sum / Math.max(1, i1 - i0) / 255;
+					const combined = (avg * 0.55 + (pk / 255) * 0.45) * (1 + (b / 32) * 0.6);
+					const gated = combined <= 0.06 ? 0 : (combined - 0.06) / 0.94;
+					const raw = gated === 0 ? 0 : Math.min(1.2, Math.pow(gated, 1.3));
+					const rate = raw > bandLevels[b] ? 22 : 8.5;
+					bandLevels[b] += (raw - bandLevels[b]) * Math.min(1, dt * rate);
 
-				for (let c = 0; c < COLS; c++) {
-					const nx = c / (COLS - 1);
-					// Symmetric frequency mapping so lows/mids anchor center and highs ripple toward flanks
-					const sym = Math.abs(nx - 0.5) * 2;
-					const b0 = Math.max(1, Math.floor(Math.pow(sym, 1.45) * 90));
-					const b1 = Math.max(b0 + 1, Math.floor(Math.pow(Math.min(1, sym + 0.04), 1.45) * 90));
-					let fSum = 0;
-					for (let b = b0; b < b1 && b < binCount; b++) fSum += freqBuf[b] ?? 0;
-					const fNorm = fSum / Math.max(1, b1 - b0) / 255;
-
-					const td = ((timeBuf[Math.floor(nx * (tLen - 1))] ?? 128) - 128) / 128;
-					const ridge =
-						Math.pow(Math.max(0, fNorm - 0.05) / 0.95, 1.28) * 1.15 + Math.abs(td) * 0.45;
-					currentRow[c] += (ridge - currentRow[c]) * Math.min(1, dt * 18);
-					avgSignal += fNorm;
-					if (sym < 0.25) bass += fNorm;
+					avgSignal += avg;
+					if (b < 5) bass += bandLevels[b];
+					else if (b < 18) mid += bandLevels[b];
 				}
-				avgSignal /= COLS;
-				bass /= Math.max(1, Math.floor(COLS * 0.25));
+				avgSignal /= 32;
+				bass /= 5;
+				mid /= 13;
 			} else {
-				for (let c = 0; c < COLS; c++) {
-					currentRow[c] *= Math.max(0, 1 - dt * 8);
+				for (let b = 0; b < 32; b++) {
+					bandLevels[b] *= Math.max(0, 1 - dt * 9);
+					if (bandLevels[b] < 0.002) bandLevels[b] = 0;
 				}
 			}
 
 			// Detect audible sound vs silence so TV static sweeps down when sound arrives and returns when silent
-			const hasSound = Boolean(activeNode && avgSignal > 0.025);
+			const hasSound = Boolean(activeNode && avgSignal > 0.02);
 			if (hasSound) {
 				silenceTimer = 0;
 			} else {
@@ -155,25 +179,18 @@
 			if (wipe < targetWipe) wipe = Math.min(1, wipe + dt * wipeSpeed);
 			else if (wipe > targetWipe) wipe = Math.max(0, wipe - dt * wipeSpeed);
 
-			// Bass-triggered central Angel spike (Frame 4 signature)
+			// Bass-triggered central Angel spike & radial seismic reverberation
 			const bassDelta = Math.max(0, bass - smoothBass);
-			smoothBass += (bass - smoothBass) * Math.min(1, dt * 7);
-			const spikeTarget =
-				hasSound && (bass > 0.42 || bassDelta > 0.08)
-					? Math.min(1.35, (bass * 0.9 + bassDelta * 2.8) * spikeIntensity)
-					: 0;
-			const spikeRate = spikeTarget > spikeVal ? 22 : 6.5;
-			spikeVal += (spikeTarget - spikeVal) * Math.min(1, dt * spikeRate);
+			smoothBass += (bass - smoothBass) * Math.min(1, dt * 8);
+			smoothMid += (mid - smoothMid) * Math.min(1, dt * 9);
+			resonancePhase += dt * (hasSound ? 5.5 + smoothBass * 7.5 : 0.8);
 
-			// Propagate waveform rows smoothly across the terrain
-			rowShiftAcc += dt * (hasSound ? 16 + smoothBass * 12 : 4);
-			while (rowShiftAcc >= 1) {
-				rowShiftAcc -= 1;
-				for (let r = maxRows - 1; r > 0; r--) {
-					history[r].set(history[r - 1]);
-				}
-				history[0].set(currentRow);
-			}
+			const spikeTarget =
+				hasSound && (bass > 0.34 || bassDelta > 0.06)
+					? Math.min(1.38, (bass * 0.88 + bassDelta * 2.9) * spikeIntensity)
+					: 0;
+			const spikeRate = spikeTarget > spikeVal ? 24 : 7.5;
+			spikeVal += (spikeTarget - spikeVal) * Math.min(1, dt * spikeRate);
 
 			// Render frame
 			if (canvasEl) {
@@ -190,7 +207,7 @@
 					ctx.fillStyle = '#000000';
 					ctx.fillRect(0, 0, W, H);
 
-					// 1) Draw topographic phosphor-green ridgeline terrain whenever wipe > 0
+					// 1) Draw fixed 3D GeoFront crater wireframe resonating in-place whenever wipe > 0
 					if (wipe > 0.005) {
 						ctx.save();
 						const revealH = Math.round(wipe * H);
@@ -198,19 +215,15 @@
 						ctx.rect(0, 0, W, revealH);
 						ctx.clip();
 
-						// Draw rows back-to-front with opaque black fill underneath for true 3D occlusion
-						const topMargin = 8;
+						const topMargin = 10;
 						const bottomMargin = H - 6;
 						const spanY = bottomMargin - topMargin;
+						const tLen = timeBuf ? timeBuf.length : 0;
 
 						for (let r = 0; r < rowCount; r++) {
-							const depthFrac = r / (rowCount - 1); // 0 = far back (top), 1 = foreground (bottom)
-							const baseY = topMargin + Math.pow(depthFrac, 1.08) * spanY;
-							const rowData = history[Math.min(maxRows - 1, Math.floor((1 - depthFrac) * (rowCount - 1)))];
-
-							// Central spike envelope peaks around mid-terrain (depthFrac ~ 0.42..0.58)
-							const spikeRowWeight = Math.exp(-Math.pow((depthFrac - 0.52) / 0.1, 2));
-							const rowAmp = 14 + depthFrac * 24;
+							const nz = r / (rowCount - 1); // 0 = far back (top), 1 = foreground (bottom)
+							const baseY = topMargin + Math.pow(nz, 1.06) * spanY;
+							const spikeRowWeight = Math.exp(-Math.pow((nz - 0.52) / 0.095, 2));
 
 							ctx.beginPath();
 							ctx.moveTo(-4, H + 6);
@@ -218,22 +231,41 @@
 								const nx = c / (COLS - 1);
 								const x = -4 + nx * (W + 8);
 
-								// Flowing organic GeoFront terrain hills + live audio reverberation
-								const hill =
-									Math.sin(nx * 5.2 + depthFrac * 4.4 - t * 0.55) * 7.5 +
-									Math.cos(nx * 11.4 - depthFrac * 3.1 + t * 0.4) * 3.5;
-								const audioLift = (rowData[c] ?? 0) * rowAmp;
+								// Fixed crater topography (does not scroll)
+								const terrain = craterHeight(nx, nz);
 
-								// Sharp central vertical spike on heavy beats (Frame 4)
+								// Radial distance from crater center for concentric seismic reverberation
+								const dx = (nx - 0.5) * 2.0;
+								const dz = (nz - 0.52) * 2.0;
+								const dist = Math.hypot(dx * 0.92, dz * 1.15);
+
+								// Band energy mapped radially from center (bass) to outer rim (highs)
+								const bandIdx = Math.min(31, Math.floor(Math.min(1, dist * 0.92) * 31));
+								const bandE = bandLevels[bandIdx];
+
+								// Standing-wave seismic reverberation pulsing outward from the crater center
+								const reverb =
+									Math.sin(dist * 14.0 - resonancePhase) *
+									(smoothMid * 6.5 + bandE * 9.5) *
+									Math.exp(-dist * 0.45);
+
+								// Subtle high-frequency wireframe shimmer from time-domain audio
+								const td =
+									activeNode && timeBuf && tLen > 0
+										? ((timeBuf[Math.floor(nx * (tLen - 1))] ?? 128) - 128) / 128
+										: 0;
+								const tremor = td * (4.5 + smoothBass * 6.0) * (0.45 + nz * 0.55);
+
+								// Sharp central vertical Angel spike erupting from crater center on beats (Frame 4)
 								const centerDist = (nx - 0.5) / 0.022;
 								const flankDist = (nx - 0.5) / 0.055;
 								const spike =
 									spikeVal *
 									spikeRowWeight *
-									(Math.exp(-centerDist * centerDist) * 76 +
+									(Math.exp(-centerDist * centerDist) * 78 +
 										Math.exp(-flankDist * flankDist) * 20);
 
-								const y = baseY - Math.max(0, hill * 0.65 + 6 + audioLift + spike);
+								const y = baseY - (terrain + bandE * 11 + reverb + tremor + spike);
 								ctx.lineTo(x, y);
 							}
 							ctx.lineTo(W + 4, H + 6);
@@ -242,47 +274,43 @@
 							ctx.fillStyle = '#000000';
 							ctx.fill();
 
-							const alpha = 0.42 + depthFrac * 0.55;
+							const alpha = 0.44 + nz * 0.54;
 							ctx.strokeStyle =
-								spikeVal > 0.7 && spikeRowWeight > 0.55
-									? `rgba(176, 255, 198, ${Math.min(1, alpha + 0.15).toFixed(2)})`
+								spikeVal > 0.65 && spikeRowWeight > 0.55
+									? `rgba(182, 255, 204, ${Math.min(1, alpha + 0.16).toFixed(2)})`
 									: `rgba(74, 245, 114, ${alpha.toFixed(2)})`;
-							ctx.lineWidth = 0.85 + depthFrac * 0.45;
+							ctx.lineWidth = 0.85 + nz * 0.45;
 							ctx.stroke();
 						}
 
-						// 2) Signature crimson topographic contour loops + R138 / R01 markers (Frames 2–4)
+						// 2) Signature crimson topographic contour loops anchored to the crater + subtle tremor
 						ctx.save();
 						ctx.strokeStyle = 'rgba(224, 42, 54, 0.78)';
 						ctx.fillStyle = 'rgba(235, 56, 66, 0.88)';
 						ctx.lineWidth = 1.25;
 						ctx.font = '700 7.2px "IBM Plex Mono", monospace';
 
-						// Upper-left-to-right crimson contour loop
-						const shift1 = Math.sin(t * 0.35) * 4 - smoothBass * 7;
+						const shift1 = -smoothBass * 5.5 + Math.sin(resonancePhase * 0.5) * smoothMid * 2;
 						ctx.beginPath();
-						ctx.moveTo(78, 10 + shift1);
-						ctx.bezierCurveTo(135, 42 + shift1, 210, 48 + shift1, 232, 30 + shift1);
-						ctx.bezierCurveTo(212, 16 + shift1, 145, 8 + shift1, 78, 10 + shift1);
+						ctx.moveTo(78, 12 + shift1);
+						ctx.bezierCurveTo(135, 44 + shift1, 210, 48 + shift1, 232, 30 + shift1);
+						ctx.bezierCurveTo(212, 16 + shift1, 145, 8 + shift1, 78, 12 + shift1);
 						ctx.stroke();
-						ctx.fillText('R138', 164, 21 + shift1);
+						ctx.fillText('R138', 164, 22 + shift1);
 
-						// Upper-right sweeping crimson ridge trace
 						ctx.beginPath();
 						ctx.moveTo(235, 6 + shift1 * 0.6);
 						ctx.bezierCurveTo(315, 22 + shift1, 395, 36 + shift1, 456, 72 + shift1);
 						ctx.stroke();
 
-						// Lower foreground crimson contour loop (R01)
-						const shift2 = Math.cos(t * 0.28) * 3 - smoothBass * 5;
+						const shift2 = -smoothBass * 4 + Math.cos(resonancePhase * 0.45) * smoothMid * 1.8;
 						ctx.beginPath();
-						ctx.moveTo(112, 182 + shift2);
-						ctx.bezierCurveTo(188, 178 + shift2, 295, 198 + shift2, 372, 206 + shift2);
-						ctx.bezierCurveTo(320, 182 + shift2, 210, 168 + shift2, 112, 182 + shift2);
+						ctx.moveTo(112, 184 + shift2);
+						ctx.bezierCurveTo(188, 180 + shift2, 295, 200 + shift2, 372, 208 + shift2);
+						ctx.bezierCurveTo(320, 184 + shift2, 210, 170 + shift2, 112, 184 + shift2);
 						ctx.stroke();
-						ctx.fillText('R01', 228, 190 + shift2);
+						ctx.fillText('R01', 228, 192 + shift2);
 
-						// Tiny red calibration tick boxes along the upper perimeter
 						const redBoxes = [
 							[32, 34],
 							[44, 42],
@@ -293,7 +321,7 @@
 							[60, 214]
 						];
 						for (const [bx, by] of redBoxes) {
-							ctx.strokeRect(bx, by + shift1 * 0.4, 3.5, 6.5);
+							ctx.strokeRect(bx, by + shift1 * 0.35, 3.5, 6.5);
 						}
 						ctx.restore();
 
