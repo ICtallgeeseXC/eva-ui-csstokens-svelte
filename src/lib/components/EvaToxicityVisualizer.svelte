@@ -184,7 +184,7 @@
 
 				// 3 frequency bands: Subject 00 (<=500 Hz), Subject 01 (500-2000 Hz), Subject 02 (2000-4000 Hz)
 				const bands: Array<[number, number, number]> = [
-					[1, Math.min(n, b500), 1.0],
+					[1, Math.min(n, b500), 1.08],
 					[Math.min(n - 1, b500), Math.min(n, b2000), 1.4],
 					[Math.min(n - 1, b2000), Math.min(n, b4000), 1.6]
 				];
