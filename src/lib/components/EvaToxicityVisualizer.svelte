@@ -86,6 +86,15 @@
 	let elapsedMin = $state(120);
 	let purityStr = $state('99.9999989%');
 
+	// NERV amber when all subjects are under DANGER; alert red once any subject crosses DANGER (+16.0)
+	const anyDanger = $derived(
+		litCounts[0] > DANGER_START_IDX ||
+			litCounts[1] > DANGER_START_IDX ||
+			litCounts[2] > DANGER_START_IDX
+	);
+	const uiColor = $derived(anyDanger ? '#ff311c' : '#ff7b1c');
+	const uiStroke = $derived(anyDanger ? '#ff2a18' : '#ff7014');
+
 	let audioEl: HTMLAudioElement | null = null;
 	let audioCtx: AudioContext | null = null;
 	let analyser: AnalyserNode | null = null;
@@ -260,7 +269,7 @@
 	});
 </script>
 
-<div class="tx-wrap" class:is-live={isLive}>
+<div class="tx-wrap" class:is-live={isLive} class:is-danger={anyDanger}>
 	<div class="tx-stage">
 		<svg
 			viewBox="0 0 {W} {H}"
@@ -295,7 +304,7 @@
 			<rect x="0" y="0" width={W} height={H} fill="#000000" />
 
 			<!-- Top Header: MENTAL TOXICITY LEVEL + ELAPSED TIME / L.C.L. PURITY -->
-			<g filter="url(#tx-red-glow)" fill="#ff311c">
+			<g filter="url(#tx-red-glow)" fill={uiColor}>
 				<text
 					x="18"
 					y="32"
@@ -313,7 +322,7 @@
 				<text x="334" y="34" class="tx-meta-val">: {purityStr}</text>
 
 				<!-- Full-width horizontal divider -->
-				<line x1="0" y1="42" x2={W} y2="42" stroke="#ff2a18" stroke-width="1.5" />
+				<line x1="0" y1="42" x2={W} y2="42" stroke={uiStroke} stroke-width="1.5" />
 
 				<!-- Scale axis labels directly above Row 00 ticks -->
 				<text x={TICK_MINUS100_X} y="54" text-anchor="middle" class="tx-axis">-100.0</text>
@@ -333,7 +342,7 @@
 				{@const barY = subj.yTop + 12}
 
 				<!-- Per-row mini scale ticks + CAUTION / DANGER markers -->
-				<g filter="url(#tx-red-glow)" fill="#ff311c" stroke="#ff2d1a">
+				<g filter="url(#tx-red-glow)" fill={uiColor} stroke={uiStroke}>
 					<line x1={TICK_MINUS100_X} y1={tickY1} x2={TICK_MINUS100_X} y2={tickY2} stroke-width="1.8" />
 					<line x1={TICK_ZERO_X} y1={tickY1} x2={TICK_ZERO_X} y2={tickY2} stroke-width="1.8" />
 					<line x1={TICK_PLUS10_X} y1={tickY1} x2={TICK_PLUS10_X} y2={tickY2} stroke-width="1.8" />
@@ -345,7 +354,7 @@
 						text-anchor="middle"
 						stroke="none"
 						class="tx-zone"
-						fill={inCaution ? '#ff6a2b' : '#ff311c'}
+						fill={inCaution ? (anyDanger ? '#ff6a2b' : '#ffa63b') : uiColor}
 						filter={inCaution ? 'url(#tx-red-hot)' : undefined}
 					>
 						CAUTION
@@ -358,7 +367,7 @@
 						class="tx-zone"
 						textLength="36"
 						lengthAdjust="spacingAndGlyphs"
-						fill={inDanger ? '#ff8438' : '#ff311c'}
+						fill={inDanger ? '#ff5226' : uiColor}
 						filter={inDanger ? 'url(#tx-red-hot)' : undefined}
 					>
 						DANGER
@@ -366,7 +375,7 @@
 				</g>
 
 				<!-- Left Subject Designation Block -->
-				<g filter="url(#tx-red-glow)" fill="#ff311c">
+				<g filter="url(#tx-red-glow)" fill={uiColor}>
 					<text x="38" y={subj.yTop + 17} text-anchor="middle" class="tx-subj-lbl">SUBJECT</text>
 					<text x="38" y={subj.yTop + 38} text-anchor="middle" class="tx-subj-num">{subj.num}</text>
 					<text x="38" y={subj.yTop + 49} text-anchor="middle" class="tx-subj-sub">{subj.sub}</text>
@@ -444,9 +453,15 @@
 	}
 
 	.tx-wrap.is-live {
+		border-color: #ff7b1c;
+		outline-color: rgba(255, 123, 28, 0.5);
+		box-shadow: inset 0 0 18px rgba(255, 123, 28, 0.14);
+	}
+
+	.tx-wrap.is-live.is-danger {
 		border-color: #ff311c;
-		outline-color: rgba(255, 49, 28, 0.5);
-		box-shadow: inset 0 0 18px rgba(255, 49, 28, 0.14);
+		outline-color: rgba(255, 49, 28, 0.55);
+		box-shadow: inset 0 0 18px rgba(255, 49, 28, 0.18);
 	}
 
 	.tx-stage {
