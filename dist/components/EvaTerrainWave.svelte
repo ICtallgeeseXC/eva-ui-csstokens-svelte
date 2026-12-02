@@ -220,9 +220,43 @@
 						const spanY = bottomMargin - topMargin;
 						const tLen = timeBuf ? timeBuf.length : 0;
 
+						/** Shared 3D surface elevation function so both green wireframe and red topo roads sit on the exact same surface */
+						const surfaceY = (nx: number, nz: number): number => {
+							const baseY = topMargin + Math.pow(nz, 1.06) * spanY;
+							const terrain = craterHeight(nx, nz);
+
+							const dx = (nx - 0.5) * 2.0;
+							const dz = (nz - 0.52) * 2.0;
+							const dist = Math.hypot(dx * 0.92, dz * 1.15);
+
+							const bandIdx = Math.min(31, Math.floor(Math.min(1, dist * 0.92) * 31));
+							const bandE = bandLevels[bandIdx];
+
+							const reverb =
+								Math.sin(dist * 14.0 - resonancePhase) *
+								(smoothMid * 6.5 + bandE * 9.5) *
+								Math.exp(-dist * 0.45);
+
+							const td =
+								activeNode && timeBuf && tLen > 0
+									? ((timeBuf[Math.floor(Math.max(0, Math.min(1, nx)) * (tLen - 1))] ?? 128) - 128) / 128
+									: 0;
+							const tremor = td * (4.5 + smoothBass * 6.0) * (0.45 + nz * 0.55);
+
+							const spikeRowWeight = Math.exp(-Math.pow((nz - 0.52) / 0.095, 2));
+							const centerDist = (nx - 0.5) / 0.022;
+							const flankDist = (nx - 0.5) / 0.055;
+							const spike =
+								spikeVal *
+								spikeRowWeight *
+								(Math.exp(-centerDist * centerDist) * 78 +
+									Math.exp(-flankDist * flankDist) * 20);
+
+							return baseY - (terrain + bandE * 11 + reverb + tremor + spike);
+						};
+
 						for (let r = 0; r < rowCount; r++) {
 							const nz = r / (rowCount - 1); // 0 = far back (top), 1 = foreground (bottom)
-							const baseY = topMargin + Math.pow(nz, 1.06) * spanY;
 							const spikeRowWeight = Math.exp(-Math.pow((nz - 0.52) / 0.095, 2));
 
 							ctx.beginPath();
@@ -230,43 +264,7 @@
 							for (let c = 0; c < COLS; c++) {
 								const nx = c / (COLS - 1);
 								const x = -4 + nx * (W + 8);
-
-								// Fixed crater topography (does not scroll)
-								const terrain = craterHeight(nx, nz);
-
-								// Radial distance from crater center for concentric seismic reverberation
-								const dx = (nx - 0.5) * 2.0;
-								const dz = (nz - 0.52) * 2.0;
-								const dist = Math.hypot(dx * 0.92, dz * 1.15);
-
-								// Band energy mapped radially from center (bass) to outer rim (highs)
-								const bandIdx = Math.min(31, Math.floor(Math.min(1, dist * 0.92) * 31));
-								const bandE = bandLevels[bandIdx];
-
-								// Standing-wave seismic reverberation pulsing outward from the crater center
-								const reverb =
-									Math.sin(dist * 14.0 - resonancePhase) *
-									(smoothMid * 6.5 + bandE * 9.5) *
-									Math.exp(-dist * 0.45);
-
-								// Subtle high-frequency wireframe shimmer from time-domain audio
-								const td =
-									activeNode && timeBuf && tLen > 0
-										? ((timeBuf[Math.floor(nx * (tLen - 1))] ?? 128) - 128) / 128
-										: 0;
-								const tremor = td * (4.5 + smoothBass * 6.0) * (0.45 + nz * 0.55);
-
-								// Sharp central vertical Angel spike erupting from crater center on beats (Frame 4)
-								const centerDist = (nx - 0.5) / 0.022;
-								const flankDist = (nx - 0.5) / 0.055;
-								const spike =
-									spikeVal *
-									spikeRowWeight *
-									(Math.exp(-centerDist * centerDist) * 78 +
-										Math.exp(-flankDist * flankDist) * 20);
-
-								const y = baseY - (terrain + bandE * 11 + reverb + tremor + spike);
-								ctx.lineTo(x, y);
+								ctx.lineTo(x, surfaceY(nx, nz));
 							}
 							ctx.lineTo(W + 4, H + 6);
 							ctx.closePath();
@@ -283,47 +281,152 @@
 							ctx.stroke();
 						}
 
-						// 2) Signature crimson topographic contour loops anchored to the crater + subtle tremor
-						ctx.save();
-						ctx.strokeStyle = 'rgba(224, 42, 54, 0.78)';
-						ctx.fillStyle = 'rgba(235, 56, 66, 0.88)';
-						ctx.lineWidth = 1.25;
-						ctx.font = '700 7.2px "IBM Plex Mono", monospace';
+						// 2) Crimson topographical routes/highways draped directly onto the 3D terrain surface
+						const drawTopoRoute = (
+							waypoints: [number, number][],
+							label?: { text: string; at: number },
+							markerEvery = 9
+						) => {
+							const samples = 44;
+							const pts: { x: number; y: number; nz: number }[] = [];
+							const segCount = waypoints.length - 1;
+							for (let s = 0; s <= samples; s++) {
+								const u = (s / samples) * segCount;
+								const si = Math.min(segCount - 1, Math.floor(u));
+								const f = u - si;
+								// Smooth Catmull-Rom / cubic ease interpolation between waypoints
+								const p0 = waypoints[Math.max(0, si - 1)];
+								const p1 = waypoints[si];
+								const p2 = waypoints[Math.min(segCount, si + 1)];
+								const p3 = waypoints[Math.min(segCount, si + 2)];
+								const f2 = f * f;
+								const f3 = f2 * f;
+								const nx =
+									0.5 *
+									(2 * p1[0] +
+										(-p0[0] + p2[0]) * f +
+										(2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * f2 +
+										(-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * f3);
+								const nz =
+									0.5 *
+									(2 * p1[1] +
+										(-p0[1] + p2[1]) * f +
+										(2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * f2 +
+										(-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * f3);
+								const x = -4 + nx * (W + 8);
+								const y = surfaceY(nx, Math.max(0.02, Math.min(0.98, nz)));
+								pts.push({ x, y, nz });
+							}
 
-						const shift1 = -smoothBass * 5.5 + Math.sin(resonancePhase * 0.5) * smoothMid * 2;
-						ctx.beginPath();
-						ctx.moveTo(78, 12 + shift1);
-						ctx.bezierCurveTo(135, 44 + shift1, 210, 48 + shift1, 232, 30 + shift1);
-						ctx.bezierCurveTo(212, 16 + shift1, 145, 8 + shift1, 78, 12 + shift1);
-						ctx.stroke();
-						ctx.fillText('R138', 164, 22 + shift1);
+							// Soft crimson phosphor under-glow
+							ctx.save();
+							ctx.strokeStyle = 'rgba(215, 28, 38, 0.32)';
+							ctx.lineWidth = 3.0;
+							ctx.beginPath();
+							pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+							ctx.stroke();
 
-						ctx.beginPath();
-						ctx.moveTo(235, 6 + shift1 * 0.6);
-						ctx.bezierCurveTo(315, 22 + shift1, 395, 36 + shift1, 456, 72 + shift1);
-						ctx.stroke();
+							// Crisp double-edge topo highway line
+							ctx.strokeStyle = 'rgba(235, 52, 62, 0.84)';
+							ctx.lineWidth = 1.05;
+							ctx.beginPath();
+							pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+							ctx.stroke();
 
-						const shift2 = -smoothBass * 4 + Math.cos(resonancePhase * 0.45) * smoothMid * 1.8;
-						ctx.beginPath();
-						ctx.moveTo(112, 184 + shift2);
-						ctx.bezierCurveTo(188, 180 + shift2, 295, 200 + shift2, 372, 208 + shift2);
-						ctx.bezierCurveTo(320, 184 + shift2, 210, 170 + shift2, 112, 184 + shift2);
-						ctx.stroke();
-						ctx.fillText('R01', 228, 192 + shift2);
+							// Small vertical red route pylons / checkpoint boxes seated directly on the terrain
+							ctx.strokeStyle = 'rgba(240, 60, 68, 0.82)';
+							ctx.lineWidth = 0.85;
+							for (let i = 4; i < pts.length - 3; i += markerEvery) {
+								const p = pts[i];
+								const bh = 4.5 + p.nz * 2.5;
+								ctx.strokeRect(p.x - 1.6, p.y - bh, 3.2, bh);
+							}
 
-						const redBoxes = [
-							[32, 34],
-							[44, 42],
-							[198, 32],
-							[312, 20],
-							[360, 34],
-							[422, 54],
-							[60, 214]
-						];
-						for (const [bx, by] of redBoxes) {
-							ctx.strokeRect(bx, by + shift1 * 0.35, 3.5, 6.5);
-						}
-						ctx.restore();
+							if (label) {
+								const lp = pts[Math.min(pts.length - 1, Math.floor(label.at * pts.length))];
+								ctx.fillStyle = 'rgba(248, 76, 84, 0.92)';
+								ctx.font = '700 7.2px "IBM Plex Mono", monospace';
+								ctx.fillText(label.text, lp.x - 8, lp.y - 3);
+							}
+							ctx.restore();
+						};
+
+						// R138: Upper-left mountain ridge switchback loop
+						drawTopoRoute(
+							[
+								[0.16, 0.08],
+								[0.24, 0.2],
+								[0.36, 0.24],
+								[0.49, 0.21],
+								[0.42, 0.13],
+								[0.28, 0.09],
+								[0.16, 0.08]
+							],
+							{ text: 'R138', at: 0.62 },
+							10
+						);
+
+						// Upper-right ridge perimeter highway sweeping down the eastern slope
+						drawTopoRoute(
+							[
+								[0.45, 0.05],
+								[0.64, 0.12],
+								[0.8, 0.19],
+								[0.94, 0.29],
+								[0.99, 0.39]
+							],
+							undefined,
+							8
+						);
+
+						// Left-flank mountain pass switchback
+						drawTopoRoute(
+							[
+								[0.0, 0.16],
+								[0.08, 0.24],
+								[0.13, 0.3],
+								[0.04, 0.36],
+								[0.0, 0.45]
+							],
+							undefined,
+							9
+						);
+
+						// R01: Foreground crater-rim highway loop
+						drawTopoRoute(
+							[
+								[0.24, 0.83],
+								[0.42, 0.84],
+								[0.62, 0.89],
+								[0.82, 0.93],
+								[0.72, 0.82],
+								[0.52, 0.75],
+								[0.36, 0.78],
+								[0.24, 0.83]
+							],
+							{ text: 'R01', at: 0.72 },
+							11
+						);
+
+						// Lower-left & lower-right perimeter approach roads
+						drawTopoRoute(
+							[
+								[0.0, 0.94],
+								[0.14, 0.92],
+								[0.26, 0.97]
+							],
+							undefined,
+							10
+						);
+						drawTopoRoute(
+							[
+								[0.84, 0.67],
+								[0.93, 0.7],
+								[1.0, 0.77]
+							],
+							undefined,
+							12
+						);
 
 						// 3) 8 Crisp white registration crosshairs (+) down left & right margins
 						ctx.strokeStyle = 'rgba(232, 245, 236, 0.85)';
