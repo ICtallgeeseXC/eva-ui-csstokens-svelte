@@ -293,20 +293,20 @@
 			let displayPurity = purityVal;
 
 			if (dangerCount > 0) {
-				dangerStreak = Math.min(12, dangerStreak + dt * (0.7 + dangerCount * 0.45));
-				const dropRate = 0.002 + dangerCount * 0.01 + dangerStreak * dangerStreak * 0.0045;
+				dangerStreak = Math.min(12, dangerStreak + dt * (0.35 + dangerCount * 0.2));
+				const dropRate = 0.001 + dangerCount * 0.0025 + dangerStreak * 0.0035;
 				purityVal = Math.max(50, purityVal - dt * dropRate);
 				displayPurity = purityVal;
 			} else if (maxLit > CAUTION_START_IDX) {
-				dangerStreak = Math.max(0, dangerStreak - dt * 0.6);
+				dangerStreak = Math.max(0, dangerStreak - dt * 0.5);
 				// Stagnantish in CAUTION zone with subtle sensor flutter
 				displayPurity = Math.min(
 					BASE_PURITY,
 					Math.max(50, purityVal + Math.sin(now * 0.015) * 0.0000004)
 				);
 			} else {
-				dangerStreak = Math.max(0, dangerStreak - dt * 1.6);
-				const recRate = 0.002 + (BASE_PURITY - purityVal) * 0.09;
+				dangerStreak = Math.max(0, dangerStreak - dt * 1.2);
+				const recRate = 0.0015 + (BASE_PURITY - purityVal) * 0.035;
 				purityVal = Math.min(BASE_PURITY, purityVal + dt * recRate);
 				displayPurity = purityVal;
 			}
