@@ -18,6 +18,7 @@
 		showControls?: boolean;
 		showReticles?: boolean;
 		interactive?: boolean;
+		allowFullscreen?: boolean;
 		aspectRatio?: string;
 		onSelect?: (index: number) => void;
 		children?: Snippet;
@@ -37,6 +38,7 @@
 		showControls = true,
 		showReticles = false,
 		interactive = false,
+		allowFullscreen = true,
 		aspectRatio = '16 / 9',
 		onSelect,
 		children
@@ -66,6 +68,10 @@
 		return from;
 	}
 
+	let hudWrapEl = $state<HTMLDivElement | null>(null);
+	let isFullscreen = $state(false);
+	let isTheater = $state(false);
+
 	onMount(() => {
 		const id = setInterval(() => {
 			if (!paused && totalSlides > 1) {
@@ -76,8 +82,41 @@
 				}
 			}
 		}, intervalMs);
-		return () => clearInterval(id);
+
+		const onFsChange = () => {
+			isFullscreen = typeof document !== 'undefined' && document.fullscreenElement === hudWrapEl;
+		};
+		document.addEventListener('fullscreenchange', onFsChange);
+
+		return () => {
+			clearInterval(id);
+			document.removeEventListener('fullscreenchange', onFsChange);
+		};
 	});
+
+	async function toggleFullscreen() {
+		if (typeof document === 'undefined' || !hudWrapEl) return;
+		if (document.fullscreenElement === hudWrapEl) {
+			await document.exitFullscreen().catch(() => {});
+			isFullscreen = false;
+			isTheater = false;
+			return;
+		}
+		if (isTheater) {
+			isTheater = false;
+			return;
+		}
+		if (hudWrapEl.requestFullscreen) {
+			try {
+				await hudWrapEl.requestFullscreen();
+				isFullscreen = true;
+				return;
+			} catch {
+				// Fall back to fixed viewport theater mode if Fullscreen API is blocked
+			}
+		}
+		isTheater = true;
+	}
 
 	function step(delta: number) {
 		if (totalSlides === 0) return;
@@ -98,7 +137,7 @@
 	const playX = $derived(recLabel ? 98 : 18);
 </script>
 
-<div class="hud-wrap">
+<div class="hud-wrap" class:is-theater={isTheater} bind:this={hudWrapEl}>
 	<div class="hud-frame" style="aspect-ratio: {aspectRatio};">
 		<!-- Background slot or built-in slideshow -->
 		<div class="hud-bg" class:is-interactive={interactive} aria-hidden={!interactive}>
@@ -175,11 +214,24 @@
 		</svg>
 	</div>
 
-	{#if showControls && totalSlides > 0}
+	{#if showControls && (totalSlides > 0 || allowFullscreen)}
 		<div class="hud-controls">
-			<button type="button" class="eva-btn hud-btn" onclick={() => step(-1)}>◄ PREV</button>
-			<EvaTransportButton playing={!paused} label="CYCLE" minWidth="112px" onToggle={(next) => (paused = !next)} />
-			<button type="button" class="eva-btn hud-btn" onclick={() => step(1)}>NEXT ►</button>
+			{#if totalSlides > 0}
+				<button type="button" class="eva-btn hud-btn" onclick={() => step(-1)}>◄ PREV</button>
+				<EvaTransportButton playing={!paused} label="CYCLE" minWidth="112px" onToggle={(next) => (paused = !next)} />
+				<button type="button" class="eva-btn hud-btn" onclick={() => step(1)}>NEXT ►</button>
+			{/if}
+			{#if allowFullscreen}
+				<button
+					type="button"
+					class="eva-btn hud-btn hud-fs-btn"
+					onclick={toggleFullscreen}
+					aria-pressed={isFullscreen || isTheater}
+					title={isFullscreen || isTheater ? 'Exit fullscreen' : 'Enter fullscreen'}
+				>
+					{isFullscreen || isTheater ? '✕ EXIT FULL' : '⛶ FULLSCREEN'}
+				</button>
+			{/if}
 		</div>
 	{/if}
 </div>
@@ -249,6 +301,29 @@
 		padding: 0.25rem 0.6rem;
 		justify-content: center;
 		font-size: 0.78rem;
+	}
+
+	.hud-fs-btn {
+		margin-left: auto;
+	}
+
+	.hud-wrap:fullscreen,
+	.hud-wrap.is-theater {
+		position: fixed;
+		inset: 0;
+		z-index: 90;
+		width: 100vw;
+		height: 100vh;
+		background: #000000;
+		padding: 0.75rem;
+		box-sizing: border-box;
+	}
+
+	.hud-wrap:fullscreen .hud-frame,
+	.hud-wrap.is-theater .hud-frame {
+		flex: 1;
+		min-height: 0;
+		aspect-ratio: auto !important;
 	}
 
 	@media (max-width: 640px) {

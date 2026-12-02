@@ -13,6 +13,7 @@ interface Props {
     showControls?: boolean;
     showReticles?: boolean;
     interactive?: boolean;
+    allowFullscreen?: boolean;
     aspectRatio?: string;
     onSelect?: (index: number) => void;
     children?: Snippet;

@@ -683,6 +683,11 @@
 	}
 
 	.viz-stage :global(.ev-stage),
+	.viz-stage :global(.hx-stage),
+	.viz-stage :global(.nc-stage),
+	.viz-stage :global(.pm-stage),
+	.viz-stage :global(.tw-stage),
+	.viz-stage :global(.fw-stage),
 	.viz-stage :global(.eq-svg),
 	.viz-stage :global(.ps-canvas),
 	.viz-stage :global(.cv-svg),
