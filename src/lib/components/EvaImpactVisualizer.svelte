@@ -166,6 +166,132 @@
 	const TEX_W = 1024;
 	const TEX_H = 512;
 	const PLANET_SCALE = 2;
+	const MOON_X = W * 0.855;
+	const MOON_Y = H * 0.21;
+	const MOON_R = 23;
+
+	/** Pre-render the iconic Evangelion blood-streaked Moon silhouette once onto a 2x offscreen canvas */
+	function bakeMoonCanvas(): HTMLCanvasElement {
+		const scale = 2;
+		const pad = 10;
+		const size = (MOON_R + pad) * 2 * scale;
+		const cx = size * 0.5;
+		const cy = size * 0.5;
+		const r = MOON_R * scale;
+
+		const c = document.createElement('canvas');
+		c.width = size;
+		c.height = size;
+		const g = c.getContext('2d')!;
+
+		// Subtle eerie outer lunar halo
+		const halo = g.createRadialGradient(cx, cy, r * 0.85, cx, cy, r + pad * scale);
+		halo.addColorStop(0, 'rgba(180, 190, 205, 0.24)');
+		halo.addColorStop(0.55, 'rgba(120, 125, 140, 0.08)');
+		halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+		g.fillStyle = halo;
+		g.beginPath();
+		g.arc(cx, cy, r + pad * scale, 0, Math.PI * 2);
+		g.fill();
+
+		g.save();
+		g.beginPath();
+		g.arc(cx, cy, r, 0, Math.PI * 2);
+		g.clip();
+
+		// Base silvery-ash lunar disk with directional shading
+		const baseGrad = g.createRadialGradient(cx + r * 0.28, cy - r * 0.25, r * 0.1, cx, cy, r * 1.15);
+		baseGrad.addColorStop(0, '#c8cbd2');
+		baseGrad.addColorStop(0.45, '#8c9098');
+		baseGrad.addColorStop(0.82, '#4a4d54');
+		baseGrad.addColorStop(1, '#1d1f24');
+		g.fillStyle = baseGrad;
+		g.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+		// Dark lunar maria & crater basins
+		const maria: Array<[number, number, number, number, number]> = [
+			[-0.32, -0.18, 0.36, 0.28, 0.48],
+			[-0.18, 0.16, 0.32, 0.24, 0.42],
+			[0.34, -0.24, 0.28, 0.24, 0.44],
+			[0.12, -0.42, 0.22, 0.16, 0.36],
+			[0.44, 0.06, 0.24, 0.18, 0.38],
+			[-0.52, 0.28, 0.22, 0.18, 0.34]
+		];
+		for (const [mx, my, rx, ry, a] of maria) {
+			const mg = g.createRadialGradient(cx + mx * r, cy + my * r, 1, cx + mx * r, cy + my * r, rx * r);
+			mg.addColorStop(0, `rgba(38, 40, 46, ${a})`);
+			mg.addColorStop(0.7, `rgba(52, 54, 60, ${a * 0.5})`);
+			mg.addColorStop(1, 'rgba(52, 54, 60, 0)');
+			g.save();
+			g.translate(cx + mx * r, cy + my * r);
+			g.scale(1, ry / rx);
+			g.fillStyle = mg;
+			g.beginPath();
+			g.arc(0, 0, rx * r, 0, Math.PI * 2);
+			g.fill();
+			g.restore();
+		}
+
+		// Subtle bright Tycho/Copernicus crater flecks & rays
+		for (let i = 0; i < 36; i++) {
+			const a = prand(i * 9.1) * Math.PI * 2;
+			const d = Math.sqrt(prand(i * 5.3)) * r * 0.9;
+			const cr = (0.7 + prand(i * 13.7) * 2.2) * scale;
+			g.fillStyle = i % 3 === 0 ? 'rgba(225, 228, 236, 0.28)' : 'rgba(28, 30, 36, 0.26)';
+			g.beginPath();
+			g.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, cr, 0, Math.PI * 2);
+			g.fill();
+		}
+
+		// Iconic diagonal crimson blood streak (from ~11 o'clock down to ~4 o'clock, matching EoE / Rebuild)
+		g.save();
+		g.translate(cx + r * 0.08, cy - r * 0.02);
+		g.rotate(-0.66); // diagonal slash top-left -> bottom-right
+		const bandW = r * 0.44;
+		const bandH = r * 2.4;
+
+		// Soft feathered blood edge
+		const edgeGrad = g.createLinearGradient(-bandW * 0.85, 0, bandW * 0.85, 0);
+		edgeGrad.addColorStop(0, 'rgba(130, 12, 8, 0)');
+		edgeGrad.addColorStop(0.18, 'rgba(168, 18, 10, 0.72)');
+		edgeGrad.addColorStop(0.5, 'rgba(128, 8, 6, 0.92)');
+		edgeGrad.addColorStop(0.82, 'rgba(168, 18, 10, 0.72)');
+		edgeGrad.addColorStop(1, 'rgba(130, 12, 8, 0)');
+		g.fillStyle = edgeGrad;
+		g.fillRect(-bandW * 0.85, -bandH * 0.5, bandW * 1.7, bandH);
+
+		// Organic uneven blood smear core (brighter crimson top-left, deeper coagulated crimson lower-right)
+		const coreGrad = g.createLinearGradient(0, -r, 0, r);
+		coreGrad.addColorStop(0, 'rgba(205, 34, 12, 0.92)');
+		coreGrad.addColorStop(0.45, 'rgba(138, 10, 6, 0.95)');
+		coreGrad.addColorStop(1, 'rgba(110, 6, 6, 0.92)');
+		g.fillStyle = coreGrad;
+		g.beginPath();
+		g.moveTo(-bandW * 0.48, -r * 1.15);
+		for (let s = 0; s <= 12; s++) {
+			const yy = -r * 1.15 + (s / 12) * r * 2.3;
+			const wob = (prand(s * 7.3 + 2) - 0.5) * bandW * 0.22;
+			g.lineTo(-bandW * 0.44 + wob, yy);
+		}
+		for (let s = 12; s >= 0; s--) {
+			const yy = -r * 1.15 + (s / 12) * r * 2.3;
+			const wob = (prand(s * 11.9 + 5) - 0.5) * bandW * 0.22;
+			g.lineTo(bandW * 0.44 + wob, yy);
+		}
+		g.closePath();
+		g.fill();
+		g.restore();
+
+		// Subtle 3D lunar limb vignette
+		const vig = g.createRadialGradient(cx + r * 0.22, cy - r * 0.22, r * 0.55, cx, cy, r);
+		vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+		vig.addColorStop(1, 'rgba(0, 0, 0, 0.46)');
+		g.fillStyle = vig;
+		g.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+		g.restore();
+		return c;
+	}
 
 	/** Bake the high-detail LCL-covered Earth equirectangular texture ONCE into an offscreen 512x256 canvas */
 	function bakeEarthTexture(): Uint8ClampedArray {
@@ -564,14 +690,23 @@
 		let tSec = 0;
 		let poolCursor = 0;
 
-		// Pre-baked equirectangular Earth texture + 3D sphere pixel LUT for locked 60+ FPS & zero clipping artifacts
+		// Pre-baked equirectangular Earth texture + 3D sphere pixel LUT + blood-streaked Moon canvas
 		const texData = bakeEarthTexture();
 		const lut = buildSphereLUT();
+		const moonCanvas = bakeMoonCanvas();
 		const planetCanvas = document.createElement('canvas');
 		planetCanvas.width = lut.size;
 		planetCanvas.height = lut.size;
 		const planetCtx = planetCanvas.getContext('2d');
 		const planetImg = planetCtx ? planetCtx.createImageData(lut.size, lut.size) : null;
+
+		// Real-time tempo (BPM) tracker from low-end onset intervals to drive planet revolution speed
+		let prevBass = 0;
+		let avgBassFlux = 0.04;
+		let lastBeatMs = 0;
+		let detectedBpm = 108;
+		let beatKick = 0;
+		const ibiHistory: number[] = [];
 
 		function spawnCrossForBand(band: number, level: number) {
 			// Pick an inactive slot or overwrite oldest via round-robin cursor
@@ -657,7 +792,36 @@
 			}
 
 			smoothEnergy += (frameEnergy - smoothEnergy) * Math.min(1, dt * 6);
-			rotAngle += dt * (0.18 + smoothEnergy * 0.28);
+
+			// Tempo (BPM) detection from bass/kick spectral flux
+			const curBass =
+				(bandLevels[0] + bandLevels[1] + bandLevels[2] + bandLevels[3] + bandLevels[4]) * 0.2;
+			const bassFlux = Math.max(0, curBass - prevBass);
+			prevBass = curBass;
+			avgBassFlux += (bassFlux - avgBassFlux) * Math.min(1, dt * 3.5);
+			beatKick = Math.max(0, beatKick - dt * 4.5);
+
+			if (activeNode && frameEnergy > 0.04 && bassFlux > Math.max(0.035, avgBassFlux * 1.65)) {
+				const ibiSec = (now - lastBeatMs) / 1000;
+				if (ibiSec >= 0.28) {
+					lastBeatMs = now;
+					beatKick = 1;
+					if (ibiSec <= 1.25) {
+						ibiHistory.push(ibiSec);
+						if (ibiHistory.length > 8) ibiHistory.shift();
+						// Median inter-beat interval resists double/half-time jitter
+						const sorted = [...ibiHistory].sort((a, b) => a - b);
+						const medianIbi = sorted[sorted.length >> 1];
+						const rawBpm = Math.max(55, Math.min(200, 60 / medianIbi));
+						detectedBpm += (rawBpm - detectedBpm) * 0.25;
+					}
+				}
+			}
+
+			// Tie planet revolution speed directly to detected tempo (with calm drift on silence)
+			const targetRotSpeed =
+				frameEnergy > 0.03 ? (detectedBpm / 120) * 0.34 + beatKick * 0.06 : 0.09;
+			rotAngle += dt * targetRotSpeed;
 
 			// Advance active crosses (fast pop-up, hold, smooth fade-out)
 			for (let i = 0; i < MAX_CROSSES; i++) {
@@ -690,6 +854,18 @@
 						ctx.fillStyle = `rgba(215, 232, 255, ${(st.alpha * tw).toFixed(3)})`;
 						ctx.fillRect(st.x, st.y, st.r, st.r);
 					}
+
+					// 1b) Blood-streaked Moon silhouette in upper-right deep space
+					const moonDrawR = MOON_R + 10;
+					ctx.imageSmoothingEnabled = true;
+					ctx.imageSmoothingQuality = 'high';
+					ctx.drawImage(
+						moonCanvas,
+						MOON_X - moonDrawR,
+						MOON_Y - moonDrawR,
+						moonDrawR * 2,
+						moonDrawR * 2
+					);
 
 					// 2) Outer crimson-amber LCL atmospheric corona
 					const coronaR = R + 26 + smoothEnergy * 16;
