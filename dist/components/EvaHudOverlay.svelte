@@ -16,6 +16,7 @@
 		shuffle?: boolean;
 		intervalMs?: number;
 		showControls?: boolean;
+		showOverlay?: boolean;
 		showReticles?: boolean;
 		interactive?: boolean;
 		allowFullscreen?: boolean;
@@ -36,6 +37,7 @@
 		shuffle = false,
 		intervalMs = 2200,
 		showControls = true,
+		showOverlay = true,
 		showReticles = false,
 		interactive = false,
 		allowFullscreen = true,
@@ -148,8 +150,9 @@
 			{/if}
 		</div>
 
-		<!-- Crisp white SVG Camcorder OSD matching SEQ_146 -->
-		<svg viewBox="0 0 480 270" class="hud-osd" preserveAspectRatio="none" aria-hidden="true">
+		{#if showOverlay}
+			<!-- Crisp white SVG Camcorder OSD matching SEQ_146 -->
+			<svg viewBox="0 0 480 270" class="hud-osd" preserveAspectRatio="none" aria-hidden="true">
 			<defs>
 				<filter id="osd-glow" x="-15%" y="-15%" width="130%" height="130%">
 					<feDropShadow dx="0" dy="0" stdDeviation="1.4" flood-color="#ffffff" flood-opacity="0.7" />
@@ -212,6 +215,7 @@
 				</text>
 			</g>
 		</svg>
+		{/if}
 	</div>
 
 	{#if showControls && (totalSlides > 0 || allowFullscreen)}

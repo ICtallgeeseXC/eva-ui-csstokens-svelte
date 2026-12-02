@@ -11,6 +11,7 @@ interface Props {
     shuffle?: boolean;
     intervalMs?: number;
     showControls?: boolean;
+    showOverlay?: boolean;
     showReticles?: boolean;
     interactive?: boolean;
     allowFullscreen?: boolean;

@@ -43,6 +43,7 @@
 	let activePos = $state(0);
 	let disabledIds = $state<number[]>([]);
 	let shuffleMode = $state(false);
+	let showCamOsd = $state(true);
 	let camPaused = $state(true);
 	let dragPos = $state<number | null>(null);
 	let dragOverPos = $state<number | null>(null);
@@ -289,6 +290,22 @@
 				<button
 					type="button"
 					class="viz-chip-btn"
+					onclick={() => (showCamOsd = !showCamOsd)}
+					aria-pressed={showCamOsd}
+					title="Toggle camcorder OSD overlay (play/pause & X00 badge)"
+				>
+					<EvaHudBox size="sm" color={showCamOsd ? '#72f7ff' : '#ff941a'}>
+						<span class="viz-dual">
+							<span>OSD</span>
+							<span class="viz-dual__opt" class:is-lit={showCamOsd}>ON</span>
+							<span class="viz-dual__sep">/</span>
+							<span class="viz-dual__opt" class:is-lit={!showCamOsd}>OFF</span>
+						</span>
+					</EvaHudBox>
+				</button>
+				<button
+					type="button"
+					class="viz-chip-btn"
 					onclick={() => (shuffleMode = !shuffleMode)}
 					aria-pressed={shuffleMode}
 					title="Toggle shuffle order for cycling / next"
@@ -414,6 +431,7 @@
 			<!-- Camcorder optical OSD housing all switchable live visualizers -->
 			<EvaHudOverlay
 				recLabel=""
+				showOverlay={showCamOsd}
 				bind:paused={camPaused}
 				bind:activeIndex={activePos}
 				disabledIndices={disabledPositions}
@@ -424,7 +442,7 @@
 				interactive={true}
 				aspectRatio="460 / 236"
 			>
-				<div class="viz-stage">
+				<div class="viz-stage" class:no-osd={!showCamOsd}>
 					{#if currentChannel.idx === 0}
 						<EvaEnergyVisualizer
 							showControls={false}
@@ -703,11 +721,11 @@
 		padding-right: 7.5rem;
 	}
 
-	/* Keep top-left HUD titles clear of camcorder || / ▶ indicator */
-	.viz-stage :global(.ev-hud-tl),
-	.viz-stage :global(.hx-hud-tl),
-	.viz-stage :global(.nc-hud-tl),
-	.viz-stage :global(.pm-hud-tl) {
+	/* Keep top-left HUD titles clear of camcorder || / ▶ indicator when OSD is on */
+	.viz-stage:not(.no-osd) :global(.ev-hud-tl),
+	.viz-stage:not(.no-osd) :global(.hx-hud-tl),
+	.viz-stage:not(.no-osd) :global(.nc-hud-tl),
+	.viz-stage:not(.no-osd) :global(.pm-hud-tl) {
 		left: 3.4rem;
 	}
 
