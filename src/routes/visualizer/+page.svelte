@@ -442,7 +442,7 @@
 				interactive={true}
 				aspectRatio="460 / 236"
 			>
-				<div class="viz-stage" class:no-osd={!showCamOsd}>
+				<div class="viz-stage">
 					{#if currentChannel.idx === 0}
 						<EvaEnergyVisualizer
 							showControls={false}
@@ -713,20 +713,6 @@
 		max-height: 100%;
 		width: 100%;
 		object-fit: contain;
-	}
-
-	/* Keep Energy Visualizer footer clear of bottom-right camcorder X00 OSD */
-	.viz-stage :global(.ev-ftr) {
-		justify-content: flex-start;
-		padding-right: 7.5rem;
-	}
-
-	/* Keep top-left HUD titles clear of camcorder || / ▶ indicator when OSD is on */
-	.viz-stage:not(.no-osd) :global(.ev-hud-tl),
-	.viz-stage:not(.no-osd) :global(.hx-hud-tl),
-	.viz-stage:not(.no-osd) :global(.nc-hud-tl),
-	.viz-stage:not(.no-osd) :global(.pm-hud-tl) {
-		left: 3.4rem;
 	}
 
 	.viz-dock {
