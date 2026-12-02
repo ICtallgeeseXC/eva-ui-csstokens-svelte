@@ -61,6 +61,7 @@
 		EvaStepper,
 		EvaTabs,
 		EvaTerminal,
+		EvaTerrainWave,
 		EvaTextarea,
 		EvaTitleCard,
 		EvaToast,
@@ -84,6 +85,7 @@
 	import EvaRadarSweepRaw from '$lib/components/EvaRadarSweep.svelte?raw';
 	import EvaHexSpectrumRaw from '$lib/components/EvaHexSpectrum.svelte?raw';
 	import EvaNetworkCascadeRaw from '$lib/components/EvaNetworkCascade.svelte?raw';
+	import EvaTerrainWaveRaw from '$lib/components/EvaTerrainWave.svelte?raw';
 	import EvaAudioControllerRaw from '$lib/components/EvaAudioController.svelte?raw';
 	import EvaWaveformRaw from '$lib/components/EvaWaveform.svelte?raw';
 	import EvaMagiPanelRaw from '$lib/components/EvaMagiPanel.svelte?raw';
@@ -344,6 +346,10 @@
 		networkCascade: {
 			usage: `<!-- Inspired by EoE MAGI Hacking 3D perspective hex network + cascading golden neural beams -->\n<EvaNetworkCascade audioSrc="/audio/nerv-pulse.mp3" beamSensitivity={1} showLabels={true} />`,
 			source: EvaNetworkCascadeRaw
+		},
+		terrainWave: {
+			usage: `<!-- CRT white-noise snow sweeps down on audio arrival to reveal 3D GeoFront topographic ridgelines & bass spikes -->\n<EvaTerrainWave audioSrc="/audio/nerv-pulse.mp3" ridges={28} spikeIntensity={1} />`,
+			source: EvaTerrainWaveRaw
 		},
 		audioController: {
 			usage: `<!-- Standalone audio deck composed from EvaFrame, EvaTransportButton, EvaSeekBar, EvaSegmentDisplay, EvaLedIndicator & EvaHudBox -->\n<EvaAudioController audioSrc="/audio/nerv-pulse.mp3" />`,
@@ -922,6 +928,17 @@ import 'eva-ui/base.css';
 				externalTrackLabel={controllerTrack}
 			/>
 			{@render codeDrawer('networkCascade')}
+		</EvaPanel>
+		<EvaPanel title="GEOFRONT TERRAIN WAVE VISUALIZER" code="TOPO_01:B">
+			{#snippet actions()}
+				{@render codeBtn('terrainWave')}
+			{/snippet}
+			<EvaTerrainWave
+				externalPlaying={controllerPlaying}
+				externalAnalyser={controllerAnalyser}
+				externalTrackLabel={controllerTrack}
+			/>
+			{@render codeDrawer('terrainWave')}
 		</EvaPanel>
 	</div>
 

@@ -14,6 +14,7 @@
 		EvaPatternMatrix,
 		EvaPhaseScope,
 		EvaRadarSweep,
+		EvaTerrainWave,
 		EvaTitleCard
 	} from '$lib';
 
@@ -32,7 +33,8 @@
 		{ idx: 4, code: 'SPEC-02', camCode: 'X04', title: 'AT-FIELD SPECTRUM BARS' },
 		{ idx: 5, code: 'RADAR:R', camCode: 'X05', title: 'RADAR SWEEP SPECTRUM' },
 		{ idx: 6, code: 'SEQ_188:B', camCode: 'X06', title: 'PROTEIN WALL HEX MATRIX' },
-		{ idx: 7, code: 'MAGI_NET:B', camCode: 'X07', title: 'MAGI NETWORK CASCADE' }
+		{ idx: 7, code: 'MAGI_NET:B', camCode: 'X07', title: 'MAGI NETWORK CASCADE' },
+		{ idx: 8, code: 'TOPO_01:B', camCode: 'X08', title: 'GEOFRONT TERRAIN WAVE' }
 	];
 
 	let channels = $state<VizChannel[]>([...DEFAULT_CHANNELS]);
@@ -470,8 +472,15 @@
 							externalAnalyser={activeAnalyser}
 							externalTrackLabel={activeTrack}
 						/>
-					{:else}
+					{:else if currentChannel.idx === 7}
 						<EvaNetworkCascade
+							showControls={false}
+							externalPlaying={activePlaying}
+							externalAnalyser={activeAnalyser}
+							externalTrackLabel={activeTrack}
+						/>
+					{:else}
+						<EvaTerrainWave
 							showControls={false}
 							externalPlaying={activePlaying}
 							externalAnalyser={activeAnalyser}
@@ -651,6 +660,7 @@
 	.viz-stage :global(.rs-wrap),
 	.viz-stage :global(.hx-wrap),
 	.viz-stage :global(.nc-wrap),
+	.viz-stage :global(.tw-wrap),
 	.viz-stage :global(.eva-pattern) {
 		width: 100%;
 		height: 100%;
