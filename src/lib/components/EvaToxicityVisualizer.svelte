@@ -194,22 +194,32 @@
 					let sum = 0;
 					let pk1 = 0;
 					let pk2 = 0;
+					let pk3 = 0;
+					let pk4 = 0;
 					for (let i = lo; i < hi; i++) {
 						const v = freqBuf[i] ?? 0;
 						sum += v;
 						if (v >= pk1) {
+							pk4 = pk3;
+							pk3 = pk2;
 							pk2 = pk1;
 							pk1 = v;
-						} else if (v > pk2) {
+						} else if (v >= pk2) {
+							pk4 = pk3;
+							pk3 = pk2;
 							pk2 = v;
+						} else if (v >= pk3) {
+							pk4 = pk3;
+							pk3 = v;
+						} else if (v > pk4) {
+							pk4 = v;
 						}
 					}
 					const count = Math.max(1, hi - lo);
 					const avg = sum / count / 255;
-					const top1 = pk1 / 255;
-					const top2 = (count > 1 ? pk2 : pk1) / 255;
-					// Top 2 bins + band avg, with avg accounting for exactly 1/3 of output
-					const combined = (top1 + top2 + avg) / 3;
+					const top4Avg = (pk1 + pk2 + pk3 + pk4) / (4 * 255);
+					// Top 4 bins (2/3) + band avg (1/3)
+					const combined = (top4Avg * 2 + avg) / 3;
 					const gated = combined <= 0.055 ? 0 : (combined - 0.055) / 0.945;
 					const target = gated === 0 ? 0 : Math.min(1, Math.pow(gated, 0.88));
 
