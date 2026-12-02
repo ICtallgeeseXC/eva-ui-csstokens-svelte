@@ -68,6 +68,26 @@
 		return `${s.slice(0, 3)},${s.slice(3)}`;
 	}
 
+	/** Smooth Green -> Yellow -> Red phosphor gradient (t in 0..1) */
+	function gyrColor(t: number, alpha: number): string {
+		const c = Math.max(0, Math.min(1, t));
+		let r: number;
+		let g: number;
+		let b: number;
+		if (c < 0.5) {
+			const u = c * 2; // Green (#4ef57c) -> Yellow (#ffe652)
+			r = Math.round(78 + (255 - 78) * u);
+			g = Math.round(245 + (230 - 245) * u);
+			b = Math.round(124 + (82 - 124) * u);
+		} else {
+			const u = (c - 0.5) * 2; // Yellow (#ffe652) -> Red (#f2362a)
+			r = Math.round(255 + (242 - 255) * u);
+			g = Math.round(230 + (54 - 230) * u);
+			b = Math.round(82 + (42 - 82) * u);
+		}
+		return `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(2)})`;
+	}
+
 	/** Draw an EoE-style amber telemetry box flanked by glowing vertical capsule pills */
 	function drawCornerBox(
 		ctx: CanvasRenderingContext2D,
@@ -341,36 +361,34 @@
 					ctx.fillStyle = '#000000';
 					ctx.fillRect(0, 0, W, H);
 
-					// 1) Inner 8 concentric defense rings (olive-green upper -> crimson-red lower)
+					// 1) Inner 8 concentric defense rings with smooth Green -> Yellow -> Red vertical + audio gradient
 					for (let ir = 0; ir < INNER_RINGS; ir++) {
 						const r = 34 + ir * 9.8;
 						const lvl = innerLevels[ir];
-						const isHot = lvl > 0.72;
-						// Split into 4 quadrant arcs leaving crisp cardinal axis channels
+						const alpha = Math.min(1, 0.38 + lvl * 0.62);
+						const heat = Math.min(0.45, lvl * 0.42);
+						const grad = ctx.createLinearGradient(CX, CY - r, CX, CY + r);
+						grad.addColorStop(0, gyrColor(heat, alpha));
+						grad.addColorStop(0.5, gyrColor(Math.min(1, 0.48 + heat * 0.8), alpha));
+						grad.addColorStop(1, gyrColor(Math.min(1, 0.92 + heat * 0.2), alpha));
+
 						const gap = 0.085;
+						ctx.strokeStyle = grad;
+						ctx.lineWidth = 2.6 + lvl * 2.2;
 						for (let q = 0; q < 4; q++) {
 							const a0 = q * (Math.PI / 2) + gap;
 							const a1 = (q + 1) * (Math.PI / 2) - gap;
-							const isLower = q === 0 || q === 1;
-							const alpha = Math.min(1, 0.36 + lvl * 0.64);
-							ctx.strokeStyle = isHot
-								? `rgba(255, 86, 46, ${alpha.toFixed(2)})`
-								: isLower
-									? `rgba(178, 56, 44, ${alpha.toFixed(2)})`
-									: `rgba(88, 168, 92, ${alpha.toFixed(2)})`;
-							ctx.lineWidth = 2.6 + lvl * 2.2;
 							ctx.beginPath();
 							ctx.arc(CX, CY, r, a0, a1);
 							ctx.stroke();
 						}
 					}
 
-					// 2) Outer 8 concentric contiguous Type-666 cipher firewall ribbons (packed char-by-char)
+					// 2) Outer 8 concentric contiguous Type-666 cipher firewall ribbons (Green -> Yellow -> Red gradient)
 					const cipherChars = (screenCode || '666').split('');
 					for (let r = 0; r < OUTER_RINGS; r++) {
 						const rad = 114 + r * 14.5;
 						const lvl = outerLevels[r];
-						// Dense contiguous character packing (~5.2px arc spacing so digits form an unbroken stream)
 						const charCount = Math.max(60, Math.round((Math.PI * 2 * rad) / 5.2));
 						const step = (Math.PI * 2) / charCount;
 						const rot = ringAngles[r];
@@ -382,7 +400,6 @@
 
 						for (let s = 0; s < charCount; s++) {
 							const a = rot + s * step;
-							// Clean cardinal axis channels
 							if (Math.abs(Math.sin(a)) < 0.042 || Math.abs(Math.cos(a)) < 0.036) continue;
 
 							const x = CX + Math.cos(a) * rad;
@@ -390,27 +407,27 @@
 							if (x < -10 || x > W + 10 || y < -10 || y > H + 10) continue;
 
 							const ch = cipherChars[s % cipherChars.length];
-							const isFlare = lvl > 0.78 && Math.floor(s / 3) % 2 === 0;
-							const isRedBand = r >= 6 && Math.floor(s / 6) % 3 === 0;
-							const alpha = Math.min(1, 0.56 + lvl * 0.44);
+							// Blend smoothly across vertical position + radial depth + live audio energy
+							const yNorm = Math.max(0, Math.min(1, y / H));
+							const radialNorm = r / Math.max(1, OUTER_RINGS - 1);
+							const gradT = Math.min(1, yNorm * 0.42 + radialNorm * 0.28 + lvl * 0.55);
+							const alpha = Math.min(1, 0.54 + lvl * 0.46);
 
 							ctx.save();
 							ctx.translate(x, y);
 							ctx.rotate(a + Math.PI / 2);
-							ctx.fillStyle = isFlare
-								? `rgba(255, 242, 117, ${alpha.toFixed(2)})`
-								: isRedBand
-									? `rgba(232, 68, 52, ${alpha.toFixed(2)})`
-									: `rgba(88, 250, 138, ${alpha.toFixed(2)})`;
+							ctx.fillStyle = gyrColor(gradT, alpha);
 							ctx.fillText(ch, 0, 0);
 							ctx.restore();
 						}
 
-						// Crisp concentric channel separator tracks framing each cipher ribbon
-						ctx.strokeStyle =
-							lvl > 0.65
-								? `rgba(88, 248, 134, ${(0.35 + lvl * 0.4).toFixed(2)})`
-								: 'rgba(72, 168, 96, 0.42)';
+						// Crisp concentric channel separator tracks following the same green -> yellow -> red gradient
+						const trackGrad = ctx.createLinearGradient(CX, 0, CX, H);
+						const tAlpha = Math.min(0.85, 0.36 + lvl * 0.42);
+						trackGrad.addColorStop(0, gyrColor(lvl * 0.35, tAlpha));
+						trackGrad.addColorStop(0.5, gyrColor(0.4 + lvl * 0.35, tAlpha));
+						trackGrad.addColorStop(1, gyrColor(0.85 + lvl * 0.15, tAlpha));
+						ctx.strokeStyle = trackGrad;
 						ctx.lineWidth = 1.15 + lvl * 0.65;
 						ctx.beginPath();
 						ctx.arc(CX, CY, rad + 6.8, 0, Math.PI * 2);
