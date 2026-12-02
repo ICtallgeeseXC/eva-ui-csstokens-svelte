@@ -5,6 +5,7 @@
 		EvaCircuitVisualizer,
 		EvaEnergyVisualizer,
 		EvaEqPillars,
+		EvaFirewallScreen,
 		EvaHexSpectrum,
 		EvaHudBox,
 		EvaHudOverlay,
@@ -34,7 +35,8 @@
 		{ idx: 5, code: 'RADAR:R', camCode: 'X05', title: 'RADAR SWEEP SPECTRUM' },
 		{ idx: 6, code: 'SEQ_188:B', camCode: 'X06', title: 'PROTEIN WALL HEX MATRIX' },
 		{ idx: 7, code: 'MAGI_NET:B', camCode: 'X07', title: 'MAGI NETWORK CASCADE' },
-		{ idx: 8, code: 'TOPO_01:B', camCode: 'X08', title: 'GEOFRONT TERRAIN WAVE' }
+		{ idx: 8, code: 'TOPO_01:B', camCode: 'X08', title: 'GEOFRONT TERRAIN WAVE' },
+		{ idx: 9, code: 'MAGI_666:B', camCode: 'X09', title: 'TYPE-666 DEFENSE SCREEN' }
 	];
 
 	let channels = $state<VizChannel[]>([...DEFAULT_CHANNELS]);
@@ -479,8 +481,15 @@
 							externalAnalyser={activeAnalyser}
 							externalTrackLabel={activeTrack}
 						/>
-					{:else}
+					{:else if currentChannel.idx === 8}
 						<EvaTerrainWave
+							showControls={false}
+							externalPlaying={activePlaying}
+							externalAnalyser={activeAnalyser}
+							externalTrackLabel={activeTrack}
+						/>
+					{:else}
+						<EvaFirewallScreen
 							showControls={false}
 							externalPlaying={activePlaying}
 							externalAnalyser={activeAnalyser}
@@ -661,6 +670,7 @@
 	.viz-stage :global(.hx-wrap),
 	.viz-stage :global(.nc-wrap),
 	.viz-stage :global(.tw-wrap),
+	.viz-stage :global(.fw-wrap),
 	.viz-stage :global(.eva-pattern) {
 		width: 100%;
 		height: 100%;

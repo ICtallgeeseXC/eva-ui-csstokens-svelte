@@ -96,6 +96,7 @@ Switchable globally via `[data-eva-theme="..."]` in [`src/lib/styles/tokens.css`
 - `EvaHexSpectrum` — `SEQ_188:B` Protein Wall violet-cyan-green hexagonal honeycomb FFT matrix with bass-triggered corrosion shockwaves and `SIGMA UNIT` / `POLLUTED AREA` HUD callouts
 - `EvaNetworkCascade` — `MAGI_NET:B` 3-tier 3D perspective MAGI hexagonal network with hovering white apex hexagon, ice-cyan/teal sub-lattices, red breach nodes, and audio-reactive golden cascading fan-tree beams
 - `EvaTerrainWave` — `TOPO_01:B` CRT white-noise snow curtain that sweeps down on audio arrival to reveal 3D GeoFront phosphor-green topographic ridgelines, crimson `R138`/`R01` contours, and bass-triggered central spikes
+- `EvaFirewallScreen` — `MAGI_666:B` Danang Type-B / Protect No. 666 concentric counter-spinning cipher firewall rings with a 3-wing MAGI-01 pinwheel (`MELCHIOR-1`, `BALTHASAR-2`, `CASPER-3`) 4-stage neural VU meter
 - `EvaWaveform` · `EvaClockTimer`
 
 </details>

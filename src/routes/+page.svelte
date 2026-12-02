@@ -24,6 +24,7 @@
 		EvaEnergyVisualizer,
 		EvaEqPillars,
 		EvaFilterChips,
+		EvaFirewallScreen,
 		EvaFrame,
 		EvaHazardStrip,
 		EvaHexGrid,
@@ -86,6 +87,7 @@
 	import EvaHexSpectrumRaw from '$lib/components/EvaHexSpectrum.svelte?raw';
 	import EvaNetworkCascadeRaw from '$lib/components/EvaNetworkCascade.svelte?raw';
 	import EvaTerrainWaveRaw from '$lib/components/EvaTerrainWave.svelte?raw';
+	import EvaFirewallScreenRaw from '$lib/components/EvaFirewallScreen.svelte?raw';
 	import EvaAudioControllerRaw from '$lib/components/EvaAudioController.svelte?raw';
 	import EvaWaveformRaw from '$lib/components/EvaWaveform.svelte?raw';
 	import EvaMagiPanelRaw from '$lib/components/EvaMagiPanel.svelte?raw';
@@ -350,6 +352,10 @@
 		terrainWave: {
 			usage: `<!-- CRT white-noise snow sweeps down on audio arrival to reveal 3D GeoFront topographic ridgelines & bass spikes -->\n<EvaTerrainWave audioSrc="/audio/nerv-pulse.mp3" ridges={28} spikeIntensity={1} />`,
 			source: EvaTerrainWaveRaw
+		},
+		firewallScreen: {
+			usage: `<!-- Inspired by EoE Type-666 Danang Defense Screen on MAGI-01 ORIGINAL (counter-spinning cipher rings + 3-wing MAGI triad VU) -->\n<EvaFirewallScreen audioSrc="/audio/nerv-pulse.mp3" screenCode="666" spinSpeed={1} />`,
+			source: EvaFirewallScreenRaw
 		},
 		audioController: {
 			usage: `<!-- Standalone audio deck composed from EvaFrame, EvaTransportButton, EvaSeekBar, EvaSegmentDisplay, EvaLedIndicator & EvaHudBox -->\n<EvaAudioController audioSrc="/audio/nerv-pulse.mp3" />`,
@@ -939,6 +945,20 @@ import 'eva-ui/base.css';
 				externalTrackLabel={controllerTrack}
 			/>
 			{@render codeDrawer('terrainWave')}
+		</EvaPanel>
+	</div>
+
+	<div class="grid-2">
+		<EvaPanel title="TYPE-666 DEFENSE SCREEN VISUALIZER" code="MAGI_666:B">
+			{#snippet actions()}
+				{@render codeBtn('firewallScreen')}
+			{/snippet}
+			<EvaFirewallScreen
+				externalPlaying={controllerPlaying}
+				externalAnalyser={controllerAnalyser}
+				externalTrackLabel={controllerTrack}
+			/>
+			{@render codeDrawer('firewallScreen')}
 		</EvaPanel>
 	</div>
 
