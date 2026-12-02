@@ -13,6 +13,7 @@ export { default as EvaFirewallScreen } from './components/EvaFirewallScreen.sve
 export { default as EvaToxicityVisualizer } from './components/EvaToxicityVisualizer.svelte';
 export { default as EvaImpactVisualizer } from './components/EvaImpactVisualizer.svelte';
 export { default as EvaWingsVisualizer } from './components/EvaWingsVisualizer.svelte';
+export { default as EvaKabbalahVisualizer } from './components/EvaKabbalahVisualizer.svelte';
 export { default as EvaAudioController } from './components/EvaAudioController.svelte';
 export { default as EvaWaveform } from './components/EvaWaveform.svelte';
 export { default as EvaMagiPanel } from './components/EvaMagiPanel.svelte';
