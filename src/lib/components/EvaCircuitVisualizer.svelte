@@ -241,10 +241,24 @@
 	{#if disc > 0.03}
 		{@const sep = disc * 8.5}
 		{@const amp = disc * 3.8}
-		<!-- Mask straight trace behind separated socket to render spring slack kink -->
-		<line x1={-(HW + 18)} y1="0" x2={-(HW + 5)} y2="0" stroke="#a84100" stroke-width="2.8" />
+		{@const leftStart = -(HW + 18)}
+		{@const leftEnd = -(HW + sep)}
+		{@const leftMid = (leftStart + leftEnd) * 0.5}
+		{@const leftQ1 = (leftStart + leftMid) * 0.5}
+		{@const rightStart = HW + sep}
+		{@const rightEnd = HW + 18}
+		{@const rightMid = (rightStart + rightEnd) * 0.5}
+		{@const rightQ1 = (rightStart + rightMid) * 0.5}
+		<!-- Mask straight trace across both spring slack zones and the open center gap -->
+		<line x1={leftStart} y1="0" x2={rightEnd} y2="0" stroke="#a84100" stroke-width="3.4" />
+		<!-- Left spring slack kink (curves upwards) -->
 		<path
-			d="M {-(HW + 18)},0 Q {-(HW + 14.5)},{(-amp).toFixed(2)} {-(HW + 11.5)},0 T {-(HW + 5)},0"
+			d="M {leftStart},0 Q {leftQ1.toFixed(2)},{(-amp).toFixed(2)} {leftMid.toFixed(2)},0 T {leftEnd.toFixed(2)},0"
+			class="cv-trace"
+		/>
+		<!-- Right spring slack kink (mirrored downwards) -->
+		<path
+			d="M {rightStart.toFixed(2)},0 Q {rightQ1.toFixed(2)},{amp.toFixed(2)} {rightMid.toFixed(2)},0 T {rightEnd},0"
 			class="cv-trace"
 		/>
 		<!-- Female left socket half -->
