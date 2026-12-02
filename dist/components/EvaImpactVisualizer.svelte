@@ -217,10 +217,10 @@
 		const img = g.getImageData(0, 0, size, size);
 		const d = img.data;
 
-		// Angle from Moon toward Earth: dx = CX - MOON_X < 0, dy = CY - MOON_Y > 0 (lower-left ~ 155 deg)
-		const earthAng = Math.atan2(CY - MOON_Y, CX - MOON_X);
-		const cosE = Math.cos(earthAng);
-		const sinE = Math.sin(earthAng);
+		// Mirror the red band so it curves smoothly downwards from upper-left (~11 o'clock) to lower-right (~4 o'clock)
+		const slashAng = 0.78;
+		const cosS = Math.cos(slashAng);
+		const sinS = Math.sin(slashAng);
 
 		// Sunlight direction from upper-left (matching Earth)
 		const lx = -0.52;
@@ -259,26 +259,23 @@
 				let cg = albedo * shade * 1.01 + rim;
 				let cb = albedo * shade * 1.04 + rim * 1.05;
 
-				// Rotate Moon coordinates into Earth-facing frame:
-				// ex > 0 points toward Earth (entry of LCL spray), ex < 0 is away from Earth
-				const ex = nx * cosE + ny * sinE;
-				const ey = -nx * sinE + ny * cosE;
+				// Rotate Moon coordinates into top-left -> bottom-right diagonal slash frame
+				const ex = nx * cosS + ny * sinS;
+				const ey = -nx * sinS + ny * cosS;
 
-				// Curved LCL blood spray arcing across the sphere from the Earth-facing limb (ex ≈ +1)
-				// across the upper face to the far limb (ex ≈ -1)
-				const curveCenterY = -0.22 * (1 - ex * ex) + 0.06 * ex;
+				// Curved LCL blood spray arcing downwards from upper-left to lower-right across the lunar sphere
+				const curveCenterY = -0.16 * (1 - ex * ex) - 0.04 * ex;
 				const wobble = (n2 - 0.5) * 0.14 + (n3 - 0.5) * 0.07;
 				const distFromArc = Math.abs(ey - curveCenterY + wobble);
 
-				// Slightly wider, organic blood slash (~0.31 half-width mid-disk, tapering slightly toward Earth entry point)
-				const halfW = 0.26 + (1 - Math.max(0, ex)) * 0.07;
+				const halfW = 0.25 + (1 - Math.max(0, -ex)) * 0.06;
 				const feather = 0.085;
 				if (distFromArc < halfW + feather) {
 					const bloodT = Math.max(0, Math.min(1, 1 - (distFromArc - (halfW - feather)) / (feather * 2)));
 					// Rich coagulated crimson-red LCL stained over the lunar craters (preserving subtle crater shading!)
 					const stain = bloodT * 0.92;
 					const bShade = 0.42 + dot * 0.65;
-					const bR = (165 + (ex > 0.3 ? 35 * ex : 0) + (n3 - 0.5) * 28) * bShade;
+					const bR = (165 + (ex < -0.25 ? 35 * -ex : 0) + (n3 - 0.5) * 28) * bShade;
 					const bG = (14 + (n3 - 0.5) * 8) * bShade;
 					const bB = (10 + (n3 - 0.5) * 6) * bShade;
 					cr = cr * (1 - stain) + bR * stain;
@@ -451,15 +448,6 @@
 			alpha: alpha.subarray(0, count)
 		};
 	}
-
-	// Floating pink-red/white soul dots drifting across the crimson LCL ocean (matching EoE reference)
-	const SOUL_DOTS = Array.from({ length: 110 }, (_, i) => ({
-		lat: (prand(i * 4.7 + 1) - 0.5) * Math.PI * 0.92,
-		lon: prand(i * 8.3 + 2) * Math.PI * 2,
-		r: 0.65 + prand(i * 13.1) * 1.15,
-		phase: prand(i * 19.7) * Math.PI * 2,
-		band: i % 32
-	}));
 
 	// Dynamic frequency-mapped cross pool:
 	// Each frequency band (0..31) maps to a specific latitude/longitude region on Earth
@@ -962,20 +950,6 @@
 						ctx.imageSmoothingEnabled = true;
 						ctx.imageSmoothingQuality = 'high';
 						ctx.drawImage(planetCanvas, CX - R, CY - R, R * 2, R * 2);
-					}
-
-					// Floating pink-red / white soul dots dotting the LCL sea
-					for (let s = 0; s < SOUL_DOTS.length; s++) {
-						const dot = SOUL_DOTS[s];
-						const { nx, ny, nz } = projectSphere(dot.lat, dot.lon + rotAngle);
-						if (nz <= 0.05) continue;
-						const dx = CX + nx * R;
-						const dy = CY + ny * R;
-						const lvl = bandLevels[dot.band];
-						const tw = 0.5 + 0.5 * Math.sin(tSec * 4.2 + dot.phase);
-						const alpha = (0.18 + tw * 0.3 + lvl * 0.48) * Math.min(1, nz * 1.4);
-						ctx.fillStyle = `rgba(255, 198, 212, ${Math.min(0.95, alpha).toFixed(3)})`;
-						ctx.fillRect(dx - dot.r * 0.5, dy - dot.r * 0.5, dot.r * (1.2 + lvl * 0.6), dot.r * (1.2 + lvl * 0.6));
 					}
 
 					// 5) Front-hemisphere sculptural white-mint EoE crosses popping up from Earth's regions
