@@ -166,14 +166,14 @@
 	const TEX_W = 1024;
 	const TEX_H = 512;
 	const PLANET_SCALE = 2;
-	const MOON_X = W * 0.855;
-	const MOON_Y = H * 0.21;
-	const MOON_R = 23;
+	const MOON_X = W * 0.85;
+	const MOON_Y = H * 0.2;
+	const MOON_R = 14;
 
-	/** Pre-render the iconic Evangelion blood-streaked Moon silhouette once onto a 2x offscreen canvas */
+	/** Pre-render a realistic Evangelion blood-streaked Moon at 3x supersampling */
 	function bakeMoonCanvas(): HTMLCanvasElement {
-		const scale = 2;
-		const pad = 10;
+		const scale = 3;
+		const pad = 8;
 		const size = (MOON_R + pad) * 2 * scale;
 		const cx = size * 0.5;
 		const cy = size * 0.5;
@@ -184,10 +184,10 @@
 		c.height = size;
 		const g = c.getContext('2d')!;
 
-		// Subtle eerie outer lunar halo
-		const halo = g.createRadialGradient(cx, cy, r * 0.85, cx, cy, r + pad * scale);
-		halo.addColorStop(0, 'rgba(180, 190, 205, 0.24)');
-		halo.addColorStop(0.55, 'rgba(120, 125, 140, 0.08)');
+		// Subtle distant lunar glow
+		const halo = g.createRadialGradient(cx, cy, r * 0.88, cx, cy, r + pad * scale);
+		halo.addColorStop(0, 'rgba(185, 194, 210, 0.22)');
+		halo.addColorStop(0.5, 'rgba(115, 122, 138, 0.06)');
 		halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
 		g.fillStyle = halo;
 		g.beginPath();
@@ -199,31 +199,35 @@
 		g.arc(cx, cy, r, 0, Math.PI * 2);
 		g.clip();
 
-		// Base silvery-ash lunar disk with directional shading
-		const baseGrad = g.createRadialGradient(cx + r * 0.28, cy - r * 0.25, r * 0.1, cx, cy, r * 1.15);
-		baseGrad.addColorStop(0, '#c8cbd2');
-		baseGrad.addColorStop(0.45, '#8c9098');
-		baseGrad.addColorStop(0.82, '#4a4d54');
-		baseGrad.addColorStop(1, '#1d1f24');
+		// Realistic 3D-lit lunar regolith base (sunlit upper-left matching Earth's sunlight!)
+		const baseGrad = g.createRadialGradient(cx - r * 0.3, cy - r * 0.28, r * 0.08, cx, cy, r * 1.15);
+		baseGrad.addColorStop(0, '#d8dadf');
+		baseGrad.addColorStop(0.42, '#a4a7ae');
+		baseGrad.addColorStop(0.78, '#62666e');
+		baseGrad.addColorStop(1, '#26282e');
 		g.fillStyle = baseGrad;
 		g.fillRect(cx - r, cy - r, r * 2, r * 2);
 
-		// Dark lunar maria & crater basins
-		const maria: Array<[number, number, number, number, number]> = [
-			[-0.32, -0.18, 0.36, 0.28, 0.48],
-			[-0.18, 0.16, 0.32, 0.24, 0.42],
-			[0.34, -0.24, 0.28, 0.24, 0.44],
-			[0.12, -0.42, 0.22, 0.16, 0.36],
-			[0.44, 0.06, 0.24, 0.18, 0.38],
-			[-0.52, 0.28, 0.22, 0.18, 0.34]
+		// Multi-layered basaltic maria (Oceanus Procellarum, Mare Imbrium, Serenitatis, Tranquillitatis)
+		const maria: Array<[number, number, number, number, number, number]> = [
+			[-0.38, -0.14, 0.36, 0.42, -0.25, 0.44],
+			[-0.16, -0.34, 0.28, 0.24, 0.2, 0.46],
+			[0.14, -0.26, 0.22, 0.22, -0.1, 0.42],
+			[0.34, -0.06, 0.24, 0.2, 0.3, 0.44],
+			[0.48, -0.22, 0.16, 0.14, 0.1, 0.38],
+			[-0.22, 0.18, 0.24, 0.18, -0.3, 0.32],
+			[0.18, 0.12, 0.2, 0.16, 0.15, 0.34]
 		];
-		for (const [mx, my, rx, ry, a] of maria) {
-			const mg = g.createRadialGradient(cx + mx * r, cy + my * r, 1, cx + mx * r, cy + my * r, rx * r);
-			mg.addColorStop(0, `rgba(38, 40, 46, ${a})`);
-			mg.addColorStop(0.7, `rgba(52, 54, 60, ${a * 0.5})`);
-			mg.addColorStop(1, 'rgba(52, 54, 60, 0)');
+		for (const [mx, my, rx, ry, rot, a] of maria) {
+			const px = cx + mx * r;
+			const py = cy + my * r;
+			const mg = g.createRadialGradient(px, py, 1, px, py, rx * r);
+			mg.addColorStop(0, `rgba(42, 45, 52, ${a})`);
+			mg.addColorStop(0.62, `rgba(56, 60, 68, ${a * 0.65})`);
+			mg.addColorStop(1, 'rgba(56, 60, 68, 0)');
 			g.save();
-			g.translate(cx + mx * r, cy + my * r);
+			g.translate(px, py);
+			g.rotate(rot);
 			g.scale(1, ry / rx);
 			g.fillStyle = mg;
 			g.beginPath();
@@ -232,60 +236,82 @@
 			g.restore();
 		}
 
-		// Subtle bright Tycho/Copernicus crater flecks & rays
-		for (let i = 0; i < 36; i++) {
-			const a = prand(i * 9.1) * Math.PI * 2;
-			const d = Math.sqrt(prand(i * 5.3)) * r * 0.9;
-			const cr = (0.7 + prand(i * 13.7) * 2.2) * scale;
-			g.fillStyle = i % 3 === 0 ? 'rgba(225, 228, 236, 0.28)' : 'rgba(28, 30, 36, 0.26)';
+		// Fine mottled regolith noise & shadowed impact craters
+		for (let i = 0; i < 65; i++) {
+			const a = prand(i * 9.1 + 1) * Math.PI * 2;
+			const d = Math.sqrt(prand(i * 5.3 + 2)) * r * 0.92;
+			const x = cx + Math.cos(a) * d;
+			const y = cy + Math.sin(a) * d;
+			const cr = (0.45 + prand(i * 13.7) * 1.9) * scale;
+			// Shadowed inner floor + sunlit opposite rim
+			g.fillStyle = 'rgba(28, 30, 36, 0.32)';
 			g.beginPath();
-			g.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, cr, 0, Math.PI * 2);
+			g.arc(x - 0.4 * scale, y - 0.4 * scale, cr, 0, Math.PI * 2);
+			g.fill();
+			g.fillStyle = 'rgba(225, 228, 236, 0.24)';
+			g.beginPath();
+			g.arc(x + 0.35 * scale, y + 0.35 * scale, cr * 0.72, 0, Math.PI * 2);
 			g.fill();
 		}
 
-		// Iconic diagonal crimson blood streak (from ~11 o'clock down to ~4 o'clock, matching EoE / Rebuild)
+		// Faint Tycho southern crater bright ejecta rays
+		const tychoX = cx + r * 0.08;
+		const tychoY = cy + r * 0.56;
+		g.strokeStyle = 'rgba(232, 236, 244, 0.18)';
+		g.lineWidth = 0.75 * scale;
+		for (let ri = 0; ri < 7; ri++) {
+			const ang = -2.6 + ri * 0.42;
+			const len = (0.28 + prand(ri * 17.3) * 0.48) * r;
+			g.beginPath();
+			g.moveTo(tychoX, tychoY);
+			g.lineTo(tychoX + Math.cos(ang) * len, tychoY + Math.sin(ang) * len);
+			g.stroke();
+		}
+
+		// Sleeker, sharper diagonal crimson blood streak (from ~11 o'clock to ~4 o'clock)
 		g.save();
 		g.translate(cx + r * 0.08, cy - r * 0.02);
-		g.rotate(-0.66); // diagonal slash top-left -> bottom-right
-		const bandW = r * 0.44;
+		g.rotate(-0.64);
+		const bandW = r * 0.24;
 		const bandH = r * 2.4;
 
-		// Soft feathered blood edge
-		const edgeGrad = g.createLinearGradient(-bandW * 0.85, 0, bandW * 0.85, 0);
-		edgeGrad.addColorStop(0, 'rgba(130, 12, 8, 0)');
-		edgeGrad.addColorStop(0.18, 'rgba(168, 18, 10, 0.72)');
-		edgeGrad.addColorStop(0.5, 'rgba(128, 8, 6, 0.92)');
-		edgeGrad.addColorStop(0.82, 'rgba(168, 18, 10, 0.72)');
-		edgeGrad.addColorStop(1, 'rgba(130, 12, 8, 0)');
+		// Tight feathered crimson edge
+		const edgeGrad = g.createLinearGradient(-bandW * 0.75, 0, bandW * 0.75, 0);
+		edgeGrad.addColorStop(0, 'rgba(130, 10, 6, 0)');
+		edgeGrad.addColorStop(0.24, 'rgba(162, 16, 8, 0.72)');
+		edgeGrad.addColorStop(0.5, 'rgba(116, 6, 4, 0.92)');
+		edgeGrad.addColorStop(0.76, 'rgba(162, 16, 8, 0.72)');
+		edgeGrad.addColorStop(1, 'rgba(130, 10, 6, 0)');
 		g.fillStyle = edgeGrad;
-		g.fillRect(-bandW * 0.85, -bandH * 0.5, bandW * 1.7, bandH);
+		g.fillRect(-bandW * 0.75, -bandH * 0.5, bandW * 1.5, bandH);
 
-		// Organic uneven blood smear core (brighter crimson top-left, deeper coagulated crimson lower-right)
+		// Organic uneven blood smear core
 		const coreGrad = g.createLinearGradient(0, -r, 0, r);
-		coreGrad.addColorStop(0, 'rgba(205, 34, 12, 0.92)');
-		coreGrad.addColorStop(0.45, 'rgba(138, 10, 6, 0.95)');
-		coreGrad.addColorStop(1, 'rgba(110, 6, 6, 0.92)');
+		coreGrad.addColorStop(0, 'rgba(196, 30, 10, 0.92)');
+		coreGrad.addColorStop(0.45, 'rgba(128, 8, 5, 0.95)');
+		coreGrad.addColorStop(1, 'rgba(98, 5, 5, 0.92)');
 		g.fillStyle = coreGrad;
 		g.beginPath();
-		g.moveTo(-bandW * 0.48, -r * 1.15);
-		for (let s = 0; s <= 12; s++) {
-			const yy = -r * 1.15 + (s / 12) * r * 2.3;
-			const wob = (prand(s * 7.3 + 2) - 0.5) * bandW * 0.22;
-			g.lineTo(-bandW * 0.44 + wob, yy);
+		g.moveTo(-bandW * 0.42, -r * 1.15);
+		for (let s = 0; s <= 14; s++) {
+			const yy = -r * 1.15 + (s / 14) * r * 2.3;
+			const wob = (prand(s * 7.3 + 2) - 0.5) * bandW * 0.24;
+			g.lineTo(-bandW * 0.4 + wob, yy);
 		}
-		for (let s = 12; s >= 0; s--) {
-			const yy = -r * 1.15 + (s / 12) * r * 2.3;
-			const wob = (prand(s * 11.9 + 5) - 0.5) * bandW * 0.22;
-			g.lineTo(bandW * 0.44 + wob, yy);
+		for (let s = 14; s >= 0; s--) {
+			const yy = -r * 1.15 + (s / 14) * r * 2.3;
+			const wob = (prand(s * 11.9 + 5) - 0.5) * bandW * 0.24;
+			g.lineTo(bandW * 0.4 + wob, yy);
 		}
 		g.closePath();
 		g.fill();
 		g.restore();
 
-		// Subtle 3D lunar limb vignette
-		const vig = g.createRadialGradient(cx + r * 0.22, cy - r * 0.22, r * 0.55, cx, cy, r);
+		// 3D lunar limb terminator vignette
+		const vig = g.createRadialGradient(cx - r * 0.26, cy - r * 0.24, r * 0.42, cx, cy, r);
 		vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
-		vig.addColorStop(1, 'rgba(0, 0, 0, 0.46)');
+		vig.addColorStop(0.75, 'rgba(0, 0, 0, 0.22)');
+		vig.addColorStop(1, 'rgba(0, 0, 0, 0.62)');
 		g.fillStyle = vig;
 		g.fillRect(cx - r, cy - r, r * 2, r * 2);
 
@@ -342,25 +368,7 @@
 			}
 		}
 
-		// 3) Subtle NERV tactical latitude/longitude graticule
-		g.strokeStyle = 'rgba(255, 178, 76, 0.14)';
-		g.lineWidth = 1.2;
-		for (let lon = -180; lon <= 180; lon += 30) {
-			const x = lonToX(lon);
-			g.beginPath();
-			g.moveTo(x, 0);
-			g.lineTo(x, TEX_H);
-			g.stroke();
-		}
-		for (let lat = -60; lat <= 60; lat += 30) {
-			const y = latToY(lat);
-			g.beginPath();
-			g.moveTo(0, y);
-			g.lineTo(TEX_W, y);
-			g.stroke();
-		}
-
-		// 4) Detailed Earth continents & islands with soft coastal shelf + crisp glowing shoreline
+		// 3) Detailed Earth continents & islands with soft coastal shelf + crisp glowing shoreline
 		for (let ci = 0; ci < CONTINENTS_DEG.length; ci++) {
 			const poly = CONTINENTS_DEG[ci];
 			if (poly.length < 3) continue;
@@ -424,10 +432,10 @@
 				const r2 = nx * nx + ny * ny;
 				if (r2 >= 1) continue;
 				const nz = Math.sqrt(1 - r2);
-				// Invert axial tilt to get sphere-local (x0, y0, z0)
+				// Invert axial tilt to get sphere-local (x0, y0, z0); negate y0 so North (+lat) is UP
 				const y0 = ny * COS_T + nz * SIN_T;
 				const z0 = -ny * SIN_T + nz * COS_T;
-				const lat = Math.asin(Math.max(-1, Math.min(1, y0)));
+				const lat = -Math.asin(Math.max(-1, Math.min(1, y0)));
 				const lon = Math.atan2(nx, z0); // -pi..pi
 
 				const ty = Math.max(0, Math.min(TEX_H - 1, Math.floor((0.5 - lat / Math.PI) * TEX_H)));
@@ -542,11 +550,11 @@
 		};
 	}
 
-	/** Project spherical (lat, lon) onto tilted 3D unit vector (nx, ny, nz) */
+	/** Project spherical (lat, lon) onto tilted 3D unit vector (nx, ny, nz) with North (+lat) UP */
 	function projectSphere(lat: number, lon: number): { nx: number; ny: number; nz: number } {
 		const cl = Math.cos(lat);
 		const x0 = cl * Math.sin(lon);
-		const y0 = Math.sin(lat);
+		const y0 = -Math.sin(lat);
 		const z0 = cl * Math.cos(lon);
 		const ny = y0 * COS_T - z0 * SIN_T;
 		const nz = y0 * SIN_T + z0 * COS_T;
@@ -855,8 +863,8 @@
 						ctx.fillRect(st.x, st.y, st.r, st.r);
 					}
 
-					// 1b) Blood-streaked Moon silhouette in upper-right deep space
-					const moonDrawR = MOON_R + 10;
+					// 1b) Distant blood-streaked Moon silhouette in upper-right deep space
+					const moonDrawR = MOON_R + 8;
 					ctx.imageSmoothingEnabled = true;
 					ctx.imageSmoothingQuality = 'high';
 					ctx.drawImage(
