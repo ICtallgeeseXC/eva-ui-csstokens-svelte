@@ -403,7 +403,9 @@
 			purityValState = purityVal;
 			infection = infectionVal;
 			virusPulse = 0.5 + 0.5 * Math.sin(now * 0.009);
-			purityStr = `${displayPurity.toFixed(7)}%`;
+			const formattedPurity = displayPurity.toFixed(7);
+			// Ireul (11th Angel) Easter egg: lock last 2 decimal digits to "11" at <= 97% purity
+			purityStr = displayPurity <= 97 ? `${formattedPurity.slice(0, -2)}11%` : `${formattedPurity}%`;
 			const nextPeak = [
 				peaks[0] > 0.03 ? Math.min(SEG_COUNT - 1, Math.round(peaks[0] * SEG_COUNT) - 1) : -1,
 				peaks[1] > 0.03 ? Math.min(SEG_COUNT - 1, Math.round(peaks[1] * SEG_COUNT) - 1) : -1,
