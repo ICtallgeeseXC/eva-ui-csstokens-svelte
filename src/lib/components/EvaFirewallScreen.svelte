@@ -88,6 +88,27 @@
 		return `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(2)})`;
 	}
 
+	// Precomputed 64-step opaque RGB lookup table for zero-allocation hot-loop cipher rendering
+	const GYR_LUT_SIZE = 64;
+	const GYR_LUT: string[] = Array.from({ length: GYR_LUT_SIZE }, (_, i) => {
+		const c = i / (GYR_LUT_SIZE - 1);
+		let r: number;
+		let g: number;
+		let b: number;
+		if (c < 0.5) {
+			const u = c * 2;
+			r = Math.round(78 + (255 - 78) * u);
+			g = Math.round(245 + (230 - 245) * u);
+			b = Math.round(124 + (82 - 124) * u);
+		} else {
+			const u = (c - 0.5) * 2;
+			r = Math.round(255 + (242 - 255) * u);
+			g = Math.round(230 + (54 - 230) * u);
+			b = Math.round(82 + (42 - 82) * u);
+		}
+		return `rgb(${r},${g},${b})`;
+	});
+
 	/** Draw an EoE-style amber telemetry box flanked by glowing vertical capsule pills */
 	function drawCornerBox(
 		ctx: CanvasRenderingContext2D,
@@ -282,6 +303,18 @@
 		let elapsedSec = 7;
 		let remainSec = 223231;
 
+		// Offscreen canvases for fast GPU-accelerated holographic bloom (avoids per-glyph shadowBlur)
+		const cipherCanvas = document.createElement('canvas');
+		const cipherCtx = cipherCanvas.getContext('2d');
+		const bloomNearCanvas = document.createElement('canvas');
+		bloomNearCanvas.width = Math.round(W / 3);
+		bloomNearCanvas.height = Math.round(H / 3);
+		const bloomNearCtx = bloomNearCanvas.getContext('2d');
+		const bloomFarCanvas = document.createElement('canvas');
+		bloomFarCanvas.width = Math.round(W / 6);
+		bloomFarCanvas.height = Math.round(H / 6);
+		const bloomFarCtx = bloomFarCanvas.getContext('2d');
+
 		const tick = (now: number) => {
 			const dt = Math.min(0.05, Math.max(0.004, (now - prev) / 1000));
 			prev = now;
@@ -391,52 +424,93 @@
 						}
 					}
 
-					// 2) Outer 8 concentric contiguous Type-666 cipher firewall ribbons (Green -> Yellow -> Red gradient)
+					// 2) Outer 8 concentric contiguous Type-666 cipher firewall ribbons (fast offscreen holo-bloom pass)
 					const cipherChars = (screenCode || '666').split('');
+					const cipherLen = cipherChars.length;
+					if (cipherCtx) {
+						if (cipherCanvas.width !== targetW || cipherCanvas.height !== targetH) {
+							cipherCanvas.width = targetW;
+							cipherCanvas.height = targetH;
+						}
+						cipherCtx.setTransform(1, 0, 0, 1, 0, 0);
+						cipherCtx.clearRect(0, 0, targetW, targetH);
+						cipherCtx.textAlign = 'center';
+						cipherCtx.textBaseline = 'middle';
+
+						const invH = 1 / H;
+						const invRings = 1 / Math.max(1, OUTER_RINGS - 1);
+						const shimmerBase = elapsedSec * 4.5;
+						let avgOuterLvl = 0;
+
+						for (let r = 0; r < OUTER_RINGS; r++) {
+							const rad = 114 + r * 14.5;
+							const lvl = outerLevels[r];
+							avgOuterLvl += lvl;
+							const charCount = Math.max(60, Math.round((Math.PI * 2 * rad) / 5.2));
+							const step = (Math.PI * 2) / charCount;
+							const rot = ringAngles[r];
+							const fontSize = 6.8 + lvl * 1.1;
+							const radialTerm = r * invRings * 0.28 + lvl * 0.55;
+							const baseAlpha = 0.36 + lvl * 0.44;
+							const ringPhase = shimmerBase + r * 1.1;
+
+							cipherCtx.font = `700 ${fontSize.toFixed(1)}px "IBM Plex Mono", monospace`;
+
+							for (let s = 0; s < charCount; s++) {
+								const a = rot + s * step;
+								const sinA = Math.sin(a);
+								const cosA = Math.cos(a);
+								if (Math.abs(sinA) < 0.042 || Math.abs(cosA) < 0.036) continue;
+
+								const x = CX + cosA * rad;
+								const y = CY + sinA * rad;
+								if (x < -10 || x > W + 10 || y < -10 || y > H + 10) continue;
+
+								const yNorm = y <= 0 ? 0 : y >= H ? 1 : y * invH;
+								const gradT = yNorm * 0.42 + radialTerm;
+								const lutIdx = gradT >= 1 ? GYR_LUT_SIZE - 1 : gradT <= 0 ? 0 : (gradT * (GYR_LUT_SIZE - 1)) | 0;
+								const holoShimmer = 0.86 + 0.14 * Math.sin(ringPhase + s * 0.55);
+								const alpha = baseAlpha * holoShimmer;
+
+								cipherCtx.setTransform(-sinA * dpr, cosA * dpr, -cosA * dpr, -sinA * dpr, x * dpr, y * dpr);
+								cipherCtx.globalAlpha = alpha > 0.78 ? 0.78 : alpha;
+								cipherCtx.fillStyle = GYR_LUT[lutIdx];
+								cipherCtx.fillText(cipherChars[s % cipherLen], 0, 0);
+							}
+						}
+
+						avgOuterLvl /= OUTER_RINGS;
+
+						// 2-tier downscale-upscale bilinear bloom (GPU-fast, zero per-glyph shadowBlur)
+						if (bloomNearCtx && bloomFarCtx) {
+							bloomNearCtx.clearRect(0, 0, bloomNearCanvas.width, bloomNearCanvas.height);
+							bloomNearCtx.imageSmoothingEnabled = true;
+							bloomNearCtx.drawImage(cipherCanvas, 0, 0, bloomNearCanvas.width, bloomNearCanvas.height);
+
+							bloomFarCtx.clearRect(0, 0, bloomFarCanvas.width, bloomFarCanvas.height);
+							bloomFarCtx.imageSmoothingEnabled = true;
+							bloomFarCtx.drawImage(bloomNearCanvas, 0, 0, bloomFarCanvas.width, bloomFarCanvas.height);
+
+							ctx.save();
+							ctx.globalCompositeOperation = 'lighter';
+							ctx.imageSmoothingEnabled = true;
+							// Wide soft phosphor halo
+							ctx.globalAlpha = Math.min(0.9, 0.52 + avgOuterLvl * 0.35);
+							ctx.drawImage(bloomFarCanvas, 0, 0, W, H);
+							// Tight bright inner glow
+							ctx.globalAlpha = Math.min(0.95, 0.68 + avgOuterLvl * 0.25);
+							ctx.drawImage(bloomNearCanvas, 0, 0, W, H);
+							// Crisp holo-transparent digits
+							ctx.globalAlpha = 0.84;
+							ctx.drawImage(cipherCanvas, 0, 0, W, H);
+							ctx.restore();
+						}
+					}
+
+					// Crisp concentric channel separator tracks following the same green -> yellow -> red gradient
 					for (let r = 0; r < OUTER_RINGS; r++) {
 						const rad = 114 + r * 14.5;
 						const lvl = outerLevels[r];
-						const charCount = Math.max(60, Math.round((Math.PI * 2 * rad) / 5.2));
-						const step = (Math.PI * 2) / charCount;
-						const rot = ringAngles[r];
-						const fontSize = 6.8 + lvl * 1.1;
-
-						ctx.font = `700 ${fontSize.toFixed(1)}px "IBM Plex Mono", monospace`;
-						ctx.textAlign = 'center';
-						ctx.textBaseline = 'middle';
-
-						ctx.save();
-						ctx.globalCompositeOperation = 'lighter';
-						ctx.shadowBlur = 6 + lvl * 8;
-
-						for (let s = 0; s < charCount; s++) {
-							const a = rot + s * step;
-							if (Math.abs(Math.sin(a)) < 0.042 || Math.abs(Math.cos(a)) < 0.036) continue;
-
-							const x = CX + Math.cos(a) * rad;
-							const y = CY + Math.sin(a) * rad;
-							if (x < -10 || x > W + 10 || y < -10 || y > H + 10) continue;
-
-							const ch = cipherChars[s % cipherChars.length];
-							// Blend smoothly across vertical position + radial depth + live audio energy
-							const yNorm = Math.max(0, Math.min(1, y / H));
-							const radialNorm = r / Math.max(1, OUTER_RINGS - 1);
-							const gradT = Math.min(1, yNorm * 0.42 + radialNorm * 0.28 + lvl * 0.55);
-							const holoShimmer = 0.86 + 0.14 * Math.sin(elapsedSec * 4.5 + s * 0.55 + r * 1.1);
-							const alpha = Math.min(0.76, (0.34 + lvl * 0.42) * holoShimmer);
-
-							ctx.save();
-							ctx.translate(x, y);
-							ctx.rotate(a + Math.PI / 2);
-							ctx.shadowColor = gyrColor(gradT, Math.min(0.95, 0.58 + lvl * 0.37));
-							ctx.fillStyle = gyrColor(gradT, alpha);
-							ctx.fillText(ch, 0, 0);
-							ctx.restore();
-						}
-
-						ctx.restore();
-
-						// Crisp concentric channel separator tracks following the same green -> yellow -> red gradient
 						const trackGrad = ctx.createLinearGradient(CX, 0, CX, H);
 						const tAlpha = Math.min(0.85, 0.36 + lvl * 0.42);
 						trackGrad.addColorStop(0, gyrColor(lvl * 0.35, tAlpha));
