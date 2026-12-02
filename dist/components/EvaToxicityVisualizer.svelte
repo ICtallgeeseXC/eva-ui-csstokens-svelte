@@ -97,7 +97,7 @@
 			litCounts[2] > DANGER_START_IDX
 	);
 	const isPurityLow = $derived(purityValState < 99);
-	const isPatternBlue = $derived(purityValState < 98);
+	const isPatternBlue = $derived(purityValState <= 98);
 	const isAlertRed = $derived(anyDanger || isPurityLow);
 	const uiColor = $derived(isAlertRed ? '#ff311c' : '#ff7b1c');
 	const uiStroke = $derived(isAlertRed ? '#ff2a18' : '#ff7014');
@@ -317,13 +317,12 @@
 				displayPurity = purityVal;
 			}
 
-			// Viral Pattern Blue spread when purity drops below 98%
-			if (purityVal < 98) {
-				const targetInf = Math.min(1, 0.12 + (98 - purityVal) * 0.35);
-				infectionVal = Math.min(1, Math.max(infectionVal + dt * 0.18, targetInf));
-			} else {
-				infectionVal = Math.max(0, infectionVal - dt * 0.25);
-			}
+			// Viral Pattern Blue spread directly tied to L.C.L. purity:
+			// starts showing at 98.0% and reaches 100% full blue at 97.0%
+			const targetInf =
+				purityVal <= 98 ? Math.max(0.06, Math.min(1, 98 - purityVal)) : 0;
+			infectionVal += (targetInf - infectionVal) * Math.min(1, dt * 8);
+			if (infectionVal < 0.002) infectionVal = 0;
 			purityValState = purityVal;
 			infection = infectionVal;
 			virusPulse = 0.5 + 0.5 * Math.sin(now * 0.009);
