@@ -162,31 +162,186 @@
 		[[60, 66], [59, 58], [58, 52]]
 	];
 
-	// Convert continental outlines & ridges to radians once
-	const CONTINENTS_RAD = CONTINENTS_DEG.map((poly) =>
-		poly.map(([lon, lat]) => [lon * DEG2RAD, lat * DEG2RAD] as [number, number])
-	);
-	const RIDGES_RAD = RIDGES_DEG.map((line) =>
-		line.map(([lon, lat]) => [lon * DEG2RAD, lat * DEG2RAD] as [number, number])
-	);
+	// Convert continental outlines & ridges to radians once (kept for texture baking)
+	const TEX_W = 512;
+	const TEX_H = 256;
+
+	/** Bake the high-detail LCL-covered Earth equirectangular texture ONCE into an offscreen 512x256 canvas */
+	function bakeEarthTexture(): Uint8ClampedArray {
+		const c = document.createElement('canvas');
+		c.width = TEX_W;
+		c.height = TEX_H;
+		const g = c.getContext('2d')!;
+
+		const lonToX = (lonDeg: number) => ((lonDeg + 180) / 360) * TEX_W;
+		const latToY = (latDeg: number) => ((90 - latDeg) / 180) * TEX_H;
+
+		// 1) Rich molten crimson LCL ocean base
+		const bg = g.createLinearGradient(0, 0, 0, TEX_H);
+		bg.addColorStop(0, '#a8180e');
+		bg.addColorStop(0.35, '#d42e12');
+		bg.addColorStop(0.5, '#e24416');
+		bg.addColorStop(0.65, '#c82410');
+		bg.addColorStop(1, '#8c100c');
+		g.fillStyle = bg;
+		g.fillRect(0, 0, TEX_W, TEX_H);
+
+		// 2) Seamless liquid LCL swirls wrapped across 0..TEX_W
+		for (let i = 0; i < 40; i++) {
+			const x = prand(i * 6.1 + 3) * TEX_W;
+			const y = (0.08 + prand(i * 11.3 + 5) * 0.84) * TEX_H;
+			const rx = 18 + prand(i * 15.7) * 42;
+			const ry = 7 + prand(i * 17.9) * 18;
+			const hot = prand(i * 23.3) > 0.45;
+			for (const off of [-TEX_W, 0, TEX_W]) {
+				const sx = x + off;
+				if (sx + rx < 0 || sx - rx > TEX_W) continue;
+				const sg = g.createRadialGradient(sx, y, 1, sx, y, rx);
+				if (hot) {
+					sg.addColorStop(0, 'rgba(255, 146, 36, 0.36)');
+					sg.addColorStop(1, 'rgba(220, 48, 16, 0)');
+				} else {
+					sg.addColorStop(0, 'rgba(72, 6, 8, 0.42)');
+					sg.addColorStop(1, 'rgba(72, 6, 8, 0)');
+				}
+				g.save();
+				g.translate(sx, y);
+				g.scale(1, ry / rx);
+				g.fillStyle = sg;
+				g.beginPath();
+				g.arc(0, 0, rx, 0, Math.PI * 2);
+				g.fill();
+				g.restore();
+			}
+		}
+
+		// 3) Subtle NERV tactical latitude/longitude graticule
+		g.strokeStyle = 'rgba(255, 178, 76, 0.14)';
+		g.lineWidth = 0.7;
+		for (let lon = -180; lon <= 180; lon += 30) {
+			const x = lonToX(lon);
+			g.beginPath();
+			g.moveTo(x, 0);
+			g.lineTo(x, TEX_H);
+			g.stroke();
+		}
+		for (let lat = -60; lat <= 60; lat += 30) {
+			const y = latToY(lat);
+			g.beginPath();
+			g.moveTo(0, y);
+			g.lineTo(TEX_W, y);
+			g.stroke();
+		}
+
+		// 4) Detailed Earth continents & islands with soft coastal shelf + crisp glowing shoreline
+		for (let ci = 0; ci < CONTINENTS_DEG.length; ci++) {
+			const poly = CONTINENTS_DEG[ci];
+			if (poly.length < 3) continue;
+			g.beginPath();
+			g.moveTo(lonToX(poly[0][0]), latToY(poly[0][1]));
+			for (let pi = 1; pi < poly.length; pi++) {
+				g.lineTo(lonToX(poly[pi][0]), latToY(poly[pi][1]));
+			}
+			g.closePath();
+			g.fillStyle = 'rgba(54, 6, 9, 0.82)';
+			g.fill();
+			g.strokeStyle = 'rgba(255, 118, 38, 0.34)';
+			g.lineWidth = 2.6;
+			g.stroke();
+			g.strokeStyle = 'rgba(255, 174, 86, 0.72)';
+			g.lineWidth = 0.9;
+			g.stroke();
+		}
+
+		// 5) Inland mountain / tectonic relief ridges
+		g.strokeStyle = 'rgba(255, 154, 72, 0.36)';
+		g.lineWidth = 1.25;
+		g.lineCap = 'round';
+		for (let ri = 0; ri < RIDGES_DEG.length; ri++) {
+			const ridge = RIDGES_DEG[ri];
+			g.beginPath();
+			g.moveTo(lonToX(ridge[0][0]), latToY(ridge[0][1]));
+			for (let pi = 1; pi < ridge.length; pi++) {
+				g.lineTo(lonToX(ridge[pi][0]), latToY(ridge[pi][1]));
+			}
+			g.stroke();
+		}
+
+		return g.getImageData(0, 0, TEX_W, TEX_H).data;
+	}
+
+	/** Precompute exact 3D sphere lookup tables for zero-artifact, 60+ FPS rotation */
+	function buildSphereLUT() {
+		const size = R * 2;
+		const maxPix = size * size;
+		const dstOff = new Int32Array(maxPix);
+		const rowOff = new Int32Array(maxPix);
+		const lon0 = new Int32Array(maxPix);
+		const shade = new Float32Array(maxPix);
+		const rimR = new Float32Array(maxPix);
+		const rimG = new Float32Array(maxPix);
+		const rimB = new Float32Array(maxPix);
+		const alpha = new Uint8Array(maxPix);
+
+		// Sunlight vector from upper-left
+		const lx = -0.52;
+		const ly = -0.48;
+		const lz = 0.706;
+		let count = 0;
+
+		for (let iy = 0; iy < size; iy++) {
+			const ny = (iy + 0.5 - R) / R;
+			for (let ix = 0; ix < size; ix++) {
+				const nx = (ix + 0.5 - R) / R;
+				const r2 = nx * nx + ny * ny;
+				if (r2 >= 1) continue;
+				const nz = Math.sqrt(1 - r2);
+				// Invert axial tilt to get sphere-local (x0, y0, z0)
+				const y0 = ny * COS_T + nz * SIN_T;
+				const z0 = -ny * SIN_T + nz * COS_T;
+				const lat = Math.asin(Math.max(-1, Math.min(1, y0)));
+				const lon = Math.atan2(nx, z0); // -pi..pi
+
+				const ty = Math.max(0, Math.min(TEX_H - 1, Math.floor((0.5 - lat / Math.PI) * TEX_H)));
+				const tx = (((Math.floor((lon / (Math.PI * 2) + 0.5) * TEX_W)) % TEX_W) + TEX_W) % TEX_W;
+
+				const dot = Math.max(0, nx * lx + ny * ly + nz * lz);
+				const fresnel = Math.pow(1 - nz, 3.0);
+				const edgeDist = (1 - Math.sqrt(r2)) * R;
+
+				dstOff[count] = (iy * size + ix) * 4;
+				rowOff[count] = ty * TEX_W;
+				lon0[count] = tx;
+				shade[count] = 0.24 + dot * 0.96;
+				rimR[count] = fresnel * 245;
+				rimG[count] = fresnel * 140;
+				rimB[count] = fresnel * 52;
+				alpha[count] = edgeDist >= 1 ? 255 : Math.max(0, Math.min(255, Math.round(edgeDist * 255)));
+				count++;
+			}
+		}
+
+		return {
+			size,
+			count,
+			dstOff: dstOff.subarray(0, count),
+			rowOff: rowOff.subarray(0, count),
+			lon0: lon0.subarray(0, count),
+			shade: shade.subarray(0, count),
+			rimR: rimR.subarray(0, count),
+			rimG: rimG.subarray(0, count),
+			rimB: rimB.subarray(0, count),
+			alpha: alpha.subarray(0, count)
+		};
+	}
 
 	// Floating pink-red/white soul dots drifting across the crimson LCL ocean (matching EoE reference)
-	const SOUL_DOTS = Array.from({ length: 130 }, (_, i) => ({
+	const SOUL_DOTS = Array.from({ length: 110 }, (_, i) => ({
 		lat: (prand(i * 4.7 + 1) - 0.5) * Math.PI * 0.92,
 		lon: prand(i * 8.3 + 2) * Math.PI * 2,
 		r: 0.65 + prand(i * 13.1) * 1.15,
 		phase: prand(i * 19.7) * Math.PI * 2,
 		band: i % 32
-	}));
-
-	// Subtle LCL ocean swirls for glossy liquid depth
-	const LCL_SWIRLS = Array.from({ length: 26 }, (_, i) => ({
-		lat: (prand(i * 6.1 + 3) - 0.5) * Math.PI * 0.85,
-		lon: prand(i * 11.3 + 5) * Math.PI * 2,
-		rx: 14 + prand(i * 15.7) * 24,
-		ry: 6 + prand(i * 17.9) * 12,
-		rot: (prand(i * 21.1) - 0.5) * 0.8,
-		hot: prand(i * 23.3) > 0.5
 	}));
 
 	// Dynamic frequency-mapped cross pool:
@@ -407,6 +562,15 @@
 		let tSec = 0;
 		let poolCursor = 0;
 
+		// Pre-baked equirectangular Earth texture + 3D sphere pixel LUT for locked 60+ FPS & zero clipping artifacts
+		const texData = bakeEarthTexture();
+		const lut = buildSphereLUT();
+		const planetCanvas = document.createElement('canvas');
+		planetCanvas.width = lut.size;
+		planetCanvas.height = lut.size;
+		const planetCtx = planetCanvas.getContext('2d');
+		const planetImg = planetCtx ? planetCtx.createImageData(lut.size, lut.size) : null;
+
 		function spawnCrossForBand(band: number, level: number) {
 			// Pick an inactive slot or overwrite oldest via round-robin cursor
 			let slotIdx = -1;
@@ -591,221 +755,44 @@
 						ctx.restore();
 					}
 
-					// 4) Revolving 3D LCL-covered Earth
-					ctx.save();
-					ctx.beginPath();
-					ctx.arc(CX, CY, R, 0, Math.PI * 2);
-					ctx.clip();
+					// 4) Revolving 3D LCL-covered Earth (fast precomputed spherical LUT blit — zero rim artifacts, 60+ FPS)
+					if (planetCtx && planetImg) {
+						const dst = planetImg.data;
+						const shift = (((Math.round((rotAngle / (Math.PI * 2)) * TEX_W)) % TEX_W) + TEX_W) % TEX_W;
+						const rimBoost = 0.85 + smoothEnergy * 0.45;
+						const { count, dstOff, rowOff, lon0, shade, rimR, rimG, rimB, alpha } = lut;
 
-					// Base 3D-lit molten crimson LCL ocean
-					const sphereGrad = ctx.createRadialGradient(
-						CX - R * 0.35,
-						CY - R * 0.34,
-						R * 0.08,
-						CX,
-						CY,
-						R * 1.06
-					);
-					sphereGrad.addColorStop(0, '#f2581c');
-					sphereGrad.addColorStop(0.28, '#cc2212');
-					sphereGrad.addColorStop(0.64, '#92110c');
-					sphereGrad.addColorStop(0.88, '#480708');
-					sphereGrad.addColorStop(1, '#1c0204');
-					ctx.fillStyle = sphereGrad;
-					ctx.fillRect(CX - R, CY - R, R * 2, R * 2);
-
-					// Subtle liquid LCL swirls
-					for (let p = 0; p < LCL_SWIRLS.length; p++) {
-						const sw = LCL_SWIRLS[p];
-						const { nx, ny, nz } = projectSphere(sw.lat, sw.lon + rotAngle);
-						if (nz <= -0.1) continue;
-						const px = CX + nx * R;
-						const py = CY + ny * R;
-						const vis = Math.min(1, (nz + 0.1) * 1.1);
-						const rx = sw.rx * Math.max(0.2, nz);
-						const ry = sw.ry * (0.65 + Math.max(0.2, nz) * 0.35);
-						const pg = ctx.createRadialGradient(px, py, 0.5, px, py, Math.max(rx, ry));
-						if (sw.hot) {
-							pg.addColorStop(0, `rgba(255, 132, 34, ${(0.34 * vis).toFixed(3)})`);
-							pg.addColorStop(1, 'rgba(200, 32, 14, 0)');
-						} else {
-							pg.addColorStop(0, `rgba(74, 6, 8, ${(0.42 * vis).toFixed(3)})`);
-							pg.addColorStop(1, 'rgba(74, 6, 8, 0)');
+						for (let k = 0; k < count; k++) {
+							const tx = (lon0[k] - shift) & 511;
+							const srcIdx = (rowOff[k] + tx) * 4;
+							const dIdx = dstOff[k];
+							const sh = shade[k];
+							const r = texData[srcIdx] * sh + rimR[k] * rimBoost;
+							const g = texData[srcIdx + 1] * sh + rimG[k] * rimBoost;
+							const b = texData[srcIdx + 2] * sh + rimB[k] * rimBoost;
+							dst[dIdx] = r > 255 ? 255 : r;
+							dst[dIdx + 1] = g > 255 ? 255 : g;
+							dst[dIdx + 2] = b > 255 ? 255 : b;
+							dst[dIdx + 3] = alpha[k];
 						}
-						ctx.save();
-						ctx.translate(px, py);
-						ctx.rotate(sw.rot);
-						ctx.scale(1, ry / Math.max(0.1, rx));
-						ctx.fillStyle = pg;
-						ctx.beginPath();
-						ctx.arc(0, 0, rx, 0, Math.PI * 2);
-						ctx.fill();
-						ctx.restore();
+
+						planetCtx.putImageData(planetImg, 0, 0);
+						ctx.drawImage(planetCanvas, CX - R, CY - R, R * 2, R * 2);
 					}
 
-					// Real Earth Continents submerged & stained beneath the crimson LCL sea (clean horizon-clipped)
-					for (let ci = 0; ci < CONTINENTS_RAD.length; ci++) {
-						const poly = CONTINENTS_RAD[ci];
-						const proj = poly.map(([lon, lat]) => projectSphere(lat, lon + rotAngle));
-						let visiblePts = 0;
-						for (let pi = 0; pi < proj.length; pi++) {
-							if (proj[pi].nz > 0) visiblePts++;
-						}
-						if (visiblePts < 2) continue;
-
-						// Clip polygon cleanly against the nz = 0 planetary horizon to eliminate rim chords
-						const clipped: Array<[number, number]> = [];
-						for (let pi = 0; pi < proj.length; pi++) {
-							const a = proj[pi];
-							const b = proj[(pi + 1) % proj.length];
-							const aIn = a.nz >= 0;
-							const bIn = b.nz >= 0;
-							if (aIn) {
-								clipped.push([CX + a.nx * R, CY + a.ny * R]);
-							}
-							if (aIn !== bIn) {
-								const t = a.nz / (a.nz - b.nz);
-								const ix = a.nx + (b.nx - a.nx) * t;
-								const iy = a.ny + (b.ny - a.ny) * t;
-								const ilen = Math.max(0.001, Math.hypot(ix, iy));
-								clipped.push([CX + (ix / ilen) * R, CY + (iy / ilen) * R]);
-							}
-						}
-						if (clipped.length < 3) continue;
-
-						ctx.beginPath();
-						ctx.moveTo(clipped[0][0], clipped[0][1]);
-						for (let pi = 1; pi < clipped.length; pi++) {
-							ctx.lineTo(clipped[pi][0], clipped[pi][1]);
-						}
-						ctx.closePath();
-						ctx.fillStyle = 'rgba(58, 7, 10, 0.76)';
-						ctx.fill();
-						// Soft glowing amber-red coastal shelf + crisp shoreline
-						ctx.strokeStyle = 'rgba(255, 118, 40, 0.24)';
-						ctx.lineWidth = 2.0;
-						ctx.stroke();
-						ctx.strokeStyle = 'rgba(255, 162, 76, 0.56)';
-						ctx.lineWidth = 0.7;
-						ctx.stroke();
-					}
-
-					// Inland mountain / tectonic relief ridges
-					ctx.strokeStyle = 'rgba(255, 146, 64, 0.22)';
-					ctx.lineWidth = 0.9;
-					for (let ri = 0; ri < RIDGES_RAD.length; ri++) {
-						const ridge = RIDGES_RAD[ri];
-						ctx.beginPath();
-						let started = false;
-						for (let pi = 0; pi < ridge.length; pi++) {
-							const [lon, lat] = ridge[pi];
-							const { nx, ny, nz } = projectSphere(lat, lon + rotAngle);
-							if (nz > 0.05) {
-								const rx = CX + nx * R;
-								const ry = CY + ny * R;
-								if (!started) {
-									ctx.moveTo(rx, ry);
-									started = true;
-								} else {
-									ctx.lineTo(rx, ry);
-								}
-							} else {
-								started = false;
-							}
-						}
-						ctx.stroke();
-					}
-
-					// Floating pink-red / white soul dots dotting the LCL sea (matching EoE reference)
+					// Floating pink-red / white soul dots dotting the LCL sea
 					for (let s = 0; s < SOUL_DOTS.length; s++) {
 						const dot = SOUL_DOTS[s];
 						const { nx, ny, nz } = projectSphere(dot.lat, dot.lon + rotAngle);
-						if (nz <= 0.02) continue;
+						if (nz <= 0.05) continue;
 						const dx = CX + nx * R;
 						const dy = CY + ny * R;
 						const lvl = bandLevels[dot.band];
 						const tw = 0.5 + 0.5 * Math.sin(tSec * 4.2 + dot.phase);
-						const alpha = (0.18 + tw * 0.32 + lvl * 0.48) * Math.min(1, nz * 1.4);
+						const alpha = (0.18 + tw * 0.3 + lvl * 0.48) * Math.min(1, nz * 1.4);
 						ctx.fillStyle = `rgba(255, 198, 212, ${Math.min(0.95, alpha).toFixed(3)})`;
-						ctx.beginPath();
-						ctx.arc(dx, dy, dot.r * (0.75 + lvl * 0.55), 0, Math.PI * 2);
-						ctx.fill();
+						ctx.fillRect(dx - dot.r * 0.5, dy - dot.r * 0.5, dot.r * (1.2 + lvl * 0.6), dot.r * (1.2 + lvl * 0.6));
 					}
-
-					// Subtle rotating latitude parallels + longitude meridians
-					ctx.strokeStyle = `rgba(255, 168, 72, ${(0.08 + smoothEnergy * 0.06).toFixed(3)})`;
-					ctx.lineWidth = 0.55;
-					for (let m = 0; m < 6; m++) {
-						const lon = rotAngle + (m * Math.PI) / 3;
-						ctx.beginPath();
-						let started = false;
-						for (let s = -16; s <= 16; s++) {
-							const lat = (s / 16) * (Math.PI * 0.48);
-							const { nx, ny, nz } = projectSphere(lat, lon);
-							if (nz >= 0) {
-								const x = CX + nx * R;
-								const y = CY + ny * R;
-								if (!started) {
-									ctx.moveTo(x, y);
-									started = true;
-								} else {
-									ctx.lineTo(x, y);
-								}
-							} else {
-								started = false;
-							}
-						}
-						ctx.stroke();
-					}
-					for (const latDeg of [-60, -30, 0, 30, 60]) {
-						const lat = latDeg * DEG2RAD;
-						ctx.beginPath();
-						let started = false;
-						for (let s = 0; s <= 36; s++) {
-							const lon = (s / 36) * Math.PI * 2;
-							const { nx, ny, nz } = projectSphere(lat, lon);
-							if (nz >= 0) {
-								const x = CX + nx * R;
-								const y = CY + ny * R;
-								if (!started) {
-									ctx.moveTo(x, y);
-									started = true;
-								} else {
-									ctx.lineTo(x, y);
-								}
-							} else {
-								started = false;
-							}
-						}
-						ctx.stroke();
-					}
-
-					// 3D night-side terminator shadow
-					const shadeGrad = ctx.createRadialGradient(
-						CX - R * 0.34,
-						CY - R * 0.32,
-						R * 0.25,
-						CX + R * 0.16,
-						CY + R * 0.16,
-						R * 1.12
-					);
-					shadeGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-					shadeGrad.addColorStop(0.58, 'rgba(18, 2, 4, 0.22)');
-					shadeGrad.addColorStop(1, 'rgba(8, 0, 2, 0.72)');
-					ctx.fillStyle = shadeGrad;
-					ctx.fillRect(CX - R, CY - R, R * 2, R * 2);
-
-					// Luminous LCL atmospheric Fresnel edge
-					const rimGrad = ctx.createRadialGradient(CX, CY, R - 10, CX, CY, R);
-					rimGrad.addColorStop(0, 'rgba(255, 110, 32, 0)');
-					rimGrad.addColorStop(0.7, `rgba(255, 118, 34, ${(0.26 + smoothEnergy * 0.2).toFixed(3)})`);
-					rimGrad.addColorStop(1, `rgba(255, 198, 92, ${(0.64 + smoothEnergy * 0.24).toFixed(3)})`);
-					ctx.fillStyle = rimGrad;
-					ctx.beginPath();
-					ctx.arc(CX, CY, R, 0, Math.PI * 2);
-					ctx.fill();
-
-					ctx.restore();
 
 					// 5) Front-hemisphere sculptural white-mint EoE crosses popping up from Earth's regions
 					if (frontCrosses.length > 0) {
