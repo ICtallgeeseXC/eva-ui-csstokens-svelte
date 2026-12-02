@@ -3,6 +3,7 @@ interface Props {
     classification?: string;
     bars?: number;
     animated?: boolean;
+    showAtField?: boolean;
     audioSrc?: string;
     showControls?: boolean;
     externalAnalyser?: AnalyserNode | null;

@@ -681,7 +681,8 @@
 	/* Keep top-left HUD titles clear of camcorder || / ▶ indicator */
 	.viz-stage :global(.ev-hud-tl),
 	.viz-stage :global(.hx-hud-tl),
-	.viz-stage :global(.nc-hud-tl) {
+	.viz-stage :global(.nc-hud-tl),
+	.viz-stage :global(.pm-hud-tl) {
 		left: 3.4rem;
 	}
 
