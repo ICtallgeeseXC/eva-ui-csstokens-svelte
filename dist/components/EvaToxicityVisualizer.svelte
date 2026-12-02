@@ -255,6 +255,7 @@
 		const BASE_PURITY = 99.9999989;
 		let purityVal = BASE_PURITY;
 		let dangerStreak = 0;
+		let under97Time = 0;
 		let infectionVal = 0;
 
 		const tick = (now: number) => {
@@ -357,6 +358,10 @@
 			const maxLit = Math.max(nextLit[0], nextLit[1], nextLit[2]);
 			let displayPurity = purityVal;
 
+			if (purityVal < 97) {
+				under97Time += dt;
+			}
+
 			if (dangerCount > 0) {
 				dangerStreak = Math.min(12, dangerStreak + dt * (0.35 + dangerCount * 0.2));
 				const dropRate = 0.001 + dangerCount * 0.0025 + dangerStreak * 0.0035;
@@ -371,13 +376,15 @@
 				);
 			} else {
 				dangerStreak = Math.max(0, dangerStreak - dt * 1.2);
-				const under97 = Math.max(0, 97 - purityVal);
-				const expBoost = under97 > 0 ? 0.22 * (Math.exp(Math.min(10, under97) * 0.85) - 1) : 0;
-				const recRate = 0.0015 + (BASE_PURITY - purityVal) * 0.035 + expBoost;
+				const cycleCount = Math.min(6, Math.floor(under97Time / 33));
+				const recRate =
+					0.0015 * Math.pow(2.5, cycleCount) +
+					(BASE_PURITY - purityVal) * 0.003 * Math.pow(2.0, cycleCount);
 				purityVal = Math.min(BASE_PURITY, purityVal + dt * recRate);
 				if (purityVal >= BASE_PURITY) {
 					purityVal = BASE_PURITY;
 					dangerStreak = 0;
+					under97Time = 0;
 				}
 				displayPurity = purityVal;
 			}
@@ -669,7 +676,11 @@
 				<g filter="url(#tx-blue-glow)" opacity={(0.65 + virusPulse * 0.35).toFixed(2)}>
 					<rect x="230" y="3" width="215" height="9.5" rx="1.2" fill="rgba(0, 38, 62, 0.85)" stroke="#38d6ff" stroke-width="0.9" />
 					<text x="337.5" y="9.8" text-anchor="middle" fill="#6ee7ff" class="tx-alert">
-						PATTERN BLUE // ANGEL CONTAMINATION
+						{#if infection > 0.99}
+							PATTERN BLUE // XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+						{:else}
+							PATTERN BLUE // 11TH ANGEL IRUEL - TERROR OF GOD
+						{/if}
 					</text>
 				</g>
 			{:else if isPurityLow}
