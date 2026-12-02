@@ -213,9 +213,9 @@
 
 				// 3 frequency bands: Subject 00 (<=500 Hz), Subject 01 (500-2000 Hz), Subject 02 (2000-4000 Hz)
 				const bands: Array<[number, number, number]> = [
-					[1, Math.min(n, b500), 1.08],
-					[Math.min(n - 1, b500), Math.min(n, b2000), 1.24],
-					[Math.min(n - 1, b2000), Math.min(n, b4000), 1.32]
+					[1, Math.min(n, b500), 0.9],
+					[Math.min(n - 1, b500), Math.min(n, b2000), 1.2],
+					[Math.min(n - 1, b2000), Math.min(n, b4000), 1.4]
 				];
 
 				for (let b = 0; b < 3; b++) {
@@ -307,7 +307,7 @@
 			} else {
 				dangerStreak = Math.max(0, dangerStreak - dt * 1.2);
 				const under97 = Math.max(0, 97 - purityVal);
-				const expBoost = under97 > 0 ? 0.045 * (Math.exp(Math.min(10, under97) * 0.55) - 1) : 0;
+				const expBoost = under97 > 0 ? 0.22 * (Math.exp(Math.min(10, under97) * 0.85) - 1) : 0;
 				const recRate = 0.0015 + (BASE_PURITY - purityVal) * 0.035 + expBoost;
 				purityVal = Math.min(BASE_PURITY, purityVal + dt * recRate);
 				if (purityVal >= BASE_PURITY) {
