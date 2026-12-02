@@ -22,11 +22,12 @@
 
 	const W = 460;
 	const H = 236;
-
-	// Orbital Earth sphere geometry (gentle curved limb across the frame matching EoE)
-	const EARTH_CX = W * 0.62;
-	const EARTH_CY = H * 3.18;
-	const EARTH_R = H * 2.83;
+	const CX = W * 0.5;
+	const CY = H * 0.52;
+	const R = 74;
+	const TILT = 0.22; // subtle axial tilt (radians)
+	const COS_T = Math.cos(TILT);
+	const SIN_T = Math.sin(TILT);
 
 	let canvasEl = $state<HTMLCanvasElement | null>(null);
 	let isPlaying = $state(false);
@@ -44,198 +45,193 @@
 	let rafId = 0;
 	let objectUrl: string | null = null;
 
-	/** Deterministic pseudo-random helper for painterly clouds & LCL lobes */
 	function prand(seed: number): number {
 		const v = Math.sin(seed * 127.1 + 311.7) * 43758.5453123;
 		return v - Math.floor(v);
 	}
 
-	/** Y coordinate of the curved Earth horizon at a given X */
-	function horizonYAt(x: number): number {
-		const dx = x - EARTH_CX;
-		const inside = EARTH_R * EARTH_R - dx * dx;
-		return inside > 0 ? EARTH_CY - Math.sqrt(inside) : H;
-	}
+	// Distant background stars
+	const STARS = Array.from({ length: 72 }, (_, i) => ({
+		x: prand(i * 3.1 + 1) * W,
+		y: prand(i * 5.7 + 2) * H,
+		r: 0.45 + prand(i * 7.3) * 0.9,
+		phase: prand(i * 11.1) * Math.PI * 2,
+		alpha: 0.2 + prand(i * 13.7) * 0.55
+	}));
 
-	/** Pre-render the detailed orbital Earth, ocean, continents, clouds, and atmospheric limb once */
-	function renderEarthBackdrop(ctx: CanvasRenderingContext2D, dpr: number) {
-		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-		ctx.fillStyle = '#000000';
-		ctx.fillRect(0, 0, W, H);
-
-		// Outer atmospheric cyan-blue limb halo into deep space
-		ctx.save();
-		const atmGrad = ctx.createRadialGradient(
-			EARTH_CX,
-			EARTH_CY,
-			EARTH_R - 6,
-			EARTH_CX,
-			EARTH_CY,
-			EARTH_R + 18
-		);
-		atmGrad.addColorStop(0, 'rgba(130, 215, 255, 0.72)');
-		atmGrad.addColorStop(0.28, 'rgba(72, 155, 245, 0.34)');
-		atmGrad.addColorStop(0.65, 'rgba(26, 58, 160, 0.1)');
-		atmGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-		ctx.fillStyle = atmGrad;
-		ctx.beginPath();
-		ctx.arc(EARTH_CX, EARTH_CY, EARTH_R + 18, 0, Math.PI * 2);
-		ctx.fill();
-		ctx.restore();
-
-		// Clip all surface features to the planetary disk
-		ctx.save();
-		ctx.beginPath();
-		ctx.arc(EARTH_CX, EARTH_CY, EARTH_R, 0, Math.PI * 2);
-		ctx.clip();
-
-		// Deep orbital ocean base gradient (bright cyan limb -> deep cobalt-navy foreground)
-		const oceanGrad = ctx.createLinearGradient(0, 76, W * 0.75, H);
-		oceanGrad.addColorStop(0, '#9bd4e8');
-		oceanGrad.addColorStop(0.14, '#5ba0c8');
-		oceanGrad.addColorStop(0.38, '#234a94');
-		oceanGrad.addColorStop(0.72, '#102266');
-		oceanGrad.addColorStop(1, '#081242');
-		ctx.fillStyle = oceanGrad;
-		ctx.fillRect(0, 60, W, H - 60);
-
-		// Subtle dark olive-green continental landmass under the central cloud band
-		ctx.save();
-		const landGrad = ctx.createRadialGradient(W * 0.44, H * 0.88, 12, W * 0.44, H * 0.84, 140);
-		landGrad.addColorStop(0, 'rgba(34, 58, 22, 0.92)');
-		landGrad.addColorStop(0.55, 'rgba(24, 42, 18, 0.65)');
-		landGrad.addColorStop(1, 'rgba(14, 28, 42, 0)');
-		ctx.fillStyle = landGrad;
-		ctx.beginPath();
-		ctx.ellipse(W * 0.43, H * 0.86, 135, 62, -0.22, 0, Math.PI * 2);
-		ctx.fill();
-		ctx.restore();
-
-		// Sweeping orbital cloud decks (bright left/upper limb + wispy bands across center)
-		for (let i = 0; i < 65; i++) {
-			const t = i / 65;
-			const cx = -20 + prand(i * 3.1) * (W * 0.96);
-			const hY = horizonYAt(cx);
-			const depth = Math.pow(prand(i * 7.3), 1.35) * (H - hY + 18);
-			const cy = hY + depth;
-			// Denser bright cloud blanket on the left & upper limb, sparser wisps over lower-right ocean
-			const leftWeight = Math.max(0.18, 1.15 - cx / (W * 0.85));
-			const alpha = (0.08 + prand(i * 11.7) * 0.24) * leftWeight;
-			const rx = 26 + prand(i * 5.9) * 78;
-			const ry = 6 + prand(i * 13.3) * 20;
-			const ang = -0.22 + (prand(i * 17.1) - 0.5) * 0.28;
-
-			const g = ctx.createRadialGradient(cx, cy, 1, cx, cy, rx);
-			g.addColorStop(0, `rgba(222, 246, 250, ${alpha.toFixed(3)})`);
-			g.addColorStop(0.55, `rgba(176, 224, 236, ${(alpha * 0.55).toFixed(3)})`);
-			g.addColorStop(1, 'rgba(140, 200, 225, 0)');
-			ctx.save();
-			ctx.translate(cx, cy);
-			ctx.rotate(ang);
-			ctx.scale(1, ry / rx);
-			ctx.fillStyle = g;
-			ctx.beginPath();
-			ctx.arc(0, 0, rx, 0, Math.PI * 2);
-			ctx.fill();
-			ctx.restore();
-		}
-
-		// Crisp cumulus cloud speckles along the continental/ocean boundary
-		for (let i = 0; i < 120; i++) {
-			const cx = prand(i * 19.3 + 2) * W;
-			const hY = horizonYAt(cx);
-			const cy = hY + 12 + prand(i * 23.7 + 5) * (H - hY - 6);
-			const r = 1.6 + prand(i * 29.1) * 5.5;
-			const alpha = 0.08 + prand(i * 31.7) * 0.22;
-			ctx.fillStyle = `rgba(215, 240, 248, ${alpha.toFixed(3)})`;
-			ctx.beginPath();
-			ctx.ellipse(cx, cy, r * 1.9, r * 0.72, -0.15, 0, Math.PI * 2);
-			ctx.fill();
-		}
-
-		// Bright cyan-white atmospheric horizon rim glaze
-		const rimGrad = ctx.createRadialGradient(
-			EARTH_CX,
-			EARTH_CY,
-			EARTH_R - 22,
-			EARTH_CX,
-			EARTH_CY,
-			EARTH_R
-		);
-		rimGrad.addColorStop(0, 'rgba(150, 225, 255, 0)');
-		rimGrad.addColorStop(0.65, 'rgba(170, 234, 255, 0.34)');
-		rimGrad.addColorStop(1, 'rgba(220, 248, 255, 0.85)');
-		ctx.fillStyle = rimGrad;
-		ctx.beginPath();
-		ctx.arc(EARTH_CX, EARTH_CY, EARTH_R, 0, Math.PI * 2);
-		ctx.fill();
-
-		ctx.restore();
-	}
-
-	// Precomputed overlapping LCL goo lobes that expand organically from upper-right across Earth
-	interface LclLobe {
-		cx: number;
-		cy: number;
+	// Revolving 3D LCL goo blobs / fiery pools / dark crimson swirls on the planet surface
+	interface SurfacePatch {
+		lat: number;
+		lon: number;
 		rx: number;
 		ry: number;
-		delay: number;
-		hot: number;
+		rot: number;
+		kind: 'amber' | 'crimson' | 'dark';
 	}
 
-	const LCL_LOBES: LclLobe[] = [
-		{ cx: 438, cy: 96, rx: 95, ry: 22, delay: 0.0, hot: 0.35 },
-		{ cx: 365, cy: 98, rx: 88, ry: 20, delay: 0.08, hot: 0.45 },
-		{ cx: 412, cy: 118, rx: 105, ry: 34, delay: 0.16, hot: 0.3 },
-		{ cx: 295, cy: 102, rx: 86, ry: 24, delay: 0.24, hot: 0.55 },
-		{ cx: 342, cy: 136, rx: 112, ry: 44, delay: 0.32, hot: 0.5 },
-		{ cx: 222, cy: 114, rx: 92, ry: 32, delay: 0.42, hot: 0.65 },
-		{ cx: 278, cy: 158, rx: 120, ry: 54, delay: 0.5, hot: 0.6 },
-		{ cx: 425, cy: 178, rx: 125, ry: 68, delay: 0.56, hot: 0.25 },
-		{ cx: 146, cy: 128, rx: 96, ry: 36, delay: 0.64, hot: 0.72 },
-		{ cx: 205, cy: 184, rx: 124, ry: 62, delay: 0.72, hot: 0.55 },
-		{ cx: 68, cy: 136, rx: 95, ry: 38, delay: 0.8, hot: 0.68 },
-		{ cx: 318, cy: 214, rx: 145, ry: 72, delay: 0.84, hot: 0.3 }
-	];
-
-	// Pool of EoE Third Impact luminous green crosses & red soul-spark curtains
-	interface CrossSlot {
-		x: number;
-		yFrac: number; // 0 = right on horizon, 1 = foreground
-		appearAt: number; // impact threshold 0..0.92
-		baseHeight: number;
-		width: number;
-		band: number; // FFT band index 0..31
-		phase: number;
-		hasSoulCurtain: boolean;
-		curtainWidth: number;
-		curtainSeed: number;
-	}
-
-	const CROSS_SLOTS: CrossSlot[] = Array.from({ length: 58 }, (_, i) => {
-		// Early crosses spawn on the far right horizon (matching Frame 2), later ones flood left & foreground (Frames 3-4)
-		const t = i / 58;
-		const appearAt = Math.pow(t, 1.15) * 0.88;
-		const rightBias = 1 - appearAt * 0.94;
-		const x = Math.max(
-			10,
-			Math.min(W - 8, W * (0.1 + rightBias * 0.88) + (prand(i * 7.1) - 0.5) * (95 + appearAt * 140))
-		);
-		const yFrac = Math.pow(prand(i * 11.3), 1.55) * (0.14 + appearAt * 0.86);
-		const depthScale = 0.65 + yFrac * 0.85;
+	const SURFACE_PATCHES: SurfacePatch[] = Array.from({ length: 42 }, (_, i) => {
+		const lat = (prand(i * 4.3 + 1) - 0.5) * Math.PI * 0.86;
+		const lon = prand(i * 9.7 + 2) * Math.PI * 2;
+		const k = prand(i * 17.3);
 		return {
-			x,
-			yFrac,
-			appearAt,
-			baseHeight: (34 + prand(i * 13.7) * 76) * depthScale,
-			width: (1.8 + prand(i * 17.9) * 2.8) * depthScale,
-			band: i % 32,
-			phase: prand(i * 23.3) * Math.PI * 2,
-			hasSoulCurtain: prand(i * 29.7) > 0.42,
-			curtainWidth: (5 + prand(i * 31.1) * 11) * depthScale,
-			curtainSeed: i * 19.7
+			lat,
+			lon,
+			rx: 14 + prand(i * 11.9) * 26,
+			ry: 7 + prand(i * 13.1) * 14,
+			rot: (prand(i * 19.7) - 0.5) * 0.9,
+			kind: k > 0.62 ? 'amber' : k > 0.25 ? 'crimson' : 'dark'
 		};
-	}).sort((a, b) => a.yFrac - b.yFrac); // Painter's algorithm: far horizon crosses behind foreground crosses
+	});
+
+	// 64 Fibonacci-sphere 3D anchor points for neon green crosses & red soul-spark pillars
+	interface CrossAnchor {
+		lat: number;
+		lon: number;
+		band: number;
+		maxHeight: number;
+		width: number;
+		threshold: number;
+		phase: number;
+		hasSoul: boolean;
+	}
+
+	const CROSS_COUNT = 64;
+	const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+	const CROSS_ANCHORS: CrossAnchor[] = Array.from({ length: CROSS_COUNT }, (_, i) => {
+		const y = 1 - ((i + 0.5) / CROSS_COUNT) * 2; // 1..-1
+		const lat = Math.asin(Math.max(-0.94, Math.min(0.94, y)));
+		const lon = (i * GOLDEN_ANGLE) % (Math.PI * 2);
+		const band = i % 32;
+		// Bass bands spawn taller monumental crosses; higher bands spawn crisp agile spikes
+		const bassWeight = 1 - band / 32;
+		return {
+			lat,
+			lon,
+			band,
+			maxHeight: 24 + bassWeight * 42 + prand(i * 7.7) * 22,
+			width: 1.5 + bassWeight * 1.8 + prand(i * 13.3) * 0.9,
+			threshold: 0.08 + prand(i * 23.1) * 0.24,
+			phase: prand(i * 31.7) * Math.PI * 2,
+			hasSoul: prand(i * 19.3) > 0.55
+		};
+	});
+
+	/** Project spherical (lat, lon) onto tilted 3D unit vector (nx, ny, nz) */
+	function projectSphere(lat: number, lon: number): { nx: number; ny: number; nz: number } {
+		const cl = Math.cos(lat);
+		const x0 = cl * Math.sin(lon);
+		const y0 = Math.sin(lat);
+		const z0 = cl * Math.cos(lon);
+		// Apply axial tilt around X axis
+		const ny = y0 * COS_T - z0 * SIN_T;
+		const nz = y0 * SIN_T + z0 * COS_T;
+		return { nx: x0, ny, nz };
+	}
+
+	/** Draw a luminous neon-green Evangelion cross aligned along the 3D surface radial normal */
+	function drawRadialCross(
+		ctx: CanvasRenderingContext2D,
+		bx: number,
+		by: number,
+		angle: number,
+		h: number,
+		w: number,
+		alpha: number,
+		hasSoul: boolean,
+		tSec: number,
+		phase: number
+	) {
+		if (h < 4 || alpha < 0.03) return;
+		const crossDist = h * 0.82;
+		const armSpan = Math.min(26, h * 0.24 + w * 2.2);
+
+		ctx.save();
+		ctx.translate(bx, by);
+		ctx.rotate(angle);
+
+		// Optional shimmering pink-crimson soul-spark mist around the base of the cross
+		if (hasSoul && h > 16) {
+			const sw = w * 3.8;
+			const sh = h * 0.72;
+			const sGrad = ctx.createLinearGradient(0, 0, 0, -sh);
+			sGrad.addColorStop(0, `rgba(255, 110, 145, ${(alpha * 0.36).toFixed(3)})`);
+			sGrad.addColorStop(0.55, `rgba(255, 56, 108, ${(alpha * 0.24).toFixed(3)})`);
+			sGrad.addColorStop(1, 'rgba(255, 40, 88, 0)');
+			ctx.fillStyle = sGrad;
+			ctx.fillRect(-sw * 0.5, -sh, sw, sh);
+
+			for (let m = 0; m < 3; m++) {
+				const u = (tSec * (0.55 + m * 0.18) + phase + m * 0.33) % 1;
+				const mx = Math.sin(tSec * 4 + m * 2.1 + phase) * sw * 0.45;
+				const my = -u * sh;
+				ctx.fillStyle = `rgba(255, 185, 208, ${(alpha * (1 - u) * 0.65).toFixed(3)})`;
+				ctx.fillRect(mx - 0.6, my - 1, 1.2, 2);
+			}
+		}
+
+		// 1) Emerald outer glow beam
+		const vGrad = ctx.createLinearGradient(0, 0, 0, -h);
+		vGrad.addColorStop(0, `rgba(72, 255, 120, ${(alpha * 0.2).toFixed(3)})`);
+		vGrad.addColorStop(0.18, `rgba(56, 255, 114, ${(alpha * 0.65).toFixed(3)})`);
+		vGrad.addColorStop(0.84, `rgba(92, 255, 138, ${(alpha * 0.58).toFixed(3)})`);
+		vGrad.addColorStop(1, 'rgba(92, 255, 138, 0)');
+		ctx.fillStyle = vGrad;
+		ctx.beginPath();
+		ctx.moveTo(0, 1.5);
+		ctx.lineTo(w * 1.65, -h * 0.18);
+		ctx.lineTo(w * 1.85, -crossDist);
+		ctx.lineTo(0, -(h + 3));
+		ctx.lineTo(-w * 1.85, -crossDist);
+		ctx.lineTo(-w * 1.65, -h * 0.18);
+		ctx.closePath();
+		ctx.fill();
+
+		// 2) Neon green + white-hot horizontal crossbar flare
+		const hGrad = ctx.createLinearGradient(-armSpan, -crossDist, armSpan, -crossDist);
+		hGrad.addColorStop(0, 'rgba(68, 255, 122, 0)');
+		hGrad.addColorStop(0.32, `rgba(88, 255, 136, ${(alpha * 0.65).toFixed(3)})`);
+		hGrad.addColorStop(0.5, `rgba(235, 255, 240, ${(alpha * 0.96).toFixed(3)})`);
+		hGrad.addColorStop(0.68, `rgba(88, 255, 136, ${(alpha * 0.65).toFixed(3)})`);
+		hGrad.addColorStop(1, 'rgba(68, 255, 122, 0)');
+		ctx.fillStyle = hGrad;
+		ctx.beginPath();
+		ctx.moveTo(-armSpan, -crossDist);
+		ctx.lineTo(0, -crossDist - Math.max(1.1, w * 0.68));
+		ctx.lineTo(armSpan, -crossDist);
+		ctx.lineTo(0, -crossDist + Math.max(1.1, w * 0.68));
+		ctx.closePath();
+		ctx.fill();
+
+		// 3) White-hot inner vertical needle
+		const coreGrad = ctx.createLinearGradient(0, 0, 0, -h);
+		coreGrad.addColorStop(0, `rgba(200, 255, 215, ${(alpha * 0.35).toFixed(3)})`);
+		coreGrad.addColorStop(0.18, `rgba(235, 255, 242, ${(alpha * 0.95).toFixed(3)})`);
+		coreGrad.addColorStop(0.86, `rgba(242, 255, 246, ${(alpha * 0.92).toFixed(3)})`);
+		coreGrad.addColorStop(1, 'rgba(220, 255, 232, 0)');
+		ctx.fillStyle = coreGrad;
+		ctx.beginPath();
+		ctx.moveTo(0, 0);
+		ctx.lineTo(w * 0.48, -h * 0.16);
+		ctx.lineTo(w * 0.52, -crossDist);
+		ctx.lineTo(0, -h);
+		ctx.lineTo(-w * 0.52, -crossDist);
+		ctx.lineTo(-w * 0.48, -h * 0.16);
+		ctx.closePath();
+		ctx.fill();
+
+		// 4) Bright emerald impact spark at the LCL surface root
+		const rootR = Math.max(2.2, w * 1.9);
+		const rGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, rootR);
+		rGrad.addColorStop(0, `rgba(235, 255, 242, ${(alpha * 0.9).toFixed(3)})`);
+		rGrad.addColorStop(0.45, `rgba(74, 255, 126, ${(alpha * 0.55).toFixed(3)})`);
+		rGrad.addColorStop(1, 'rgba(56, 255, 114, 0)');
+		ctx.fillStyle = rGrad;
+		ctx.beginPath();
+		ctx.arc(0, 0, rootR, 0, Math.PI * 2);
+		ctx.fill();
+
+		ctx.restore();
+	}
 
 	function ensureAudio() {
 		if (typeof window === 'undefined') return;
@@ -253,7 +249,7 @@
 			audioCtx = new Ctor();
 			analyser = audioCtx.createAnalyser();
 			analyser.fftSize = 2048;
-			analyser.smoothingTimeConstant = 0.78;
+			analyser.smoothingTimeConstant = 0.76;
 			sourceNode = audioCtx.createMediaElementSource(audioEl);
 			sourceNode.connect(analyser);
 			analyser.connect(audioCtx.destination);
@@ -288,81 +284,11 @@
 		audioEl.play().then(() => (isPlaying = true));
 	}
 
-	/** Draw an iconic End of Evangelion luminous emerald-green vertical cross with upper crossbar flare */
-	function drawEvaCross(
-		ctx: CanvasRenderingContext2D,
-		x: number,
-		baseY: number,
-		h: number,
-		w: number,
-		alpha: number
-	) {
-		if (h < 5 || alpha < 0.02) return;
-		const topY = baseY - h;
-		const crossY = topY + h * 0.17;
-		const armSpan = Math.min(36, h * 0.24 + w * 2.5);
-
-		// 1) Soft emerald outer vertical beam glow
-		const vGrad = ctx.createLinearGradient(x, topY, x, baseY);
-		vGrad.addColorStop(0, `rgba(92, 255, 130, 0)`);
-		vGrad.addColorStop(0.18, `rgba(74, 255, 118, ${(alpha * 0.55).toFixed(3)})`);
-		vGrad.addColorStop(0.75, `rgba(60, 245, 108, ${(alpha * 0.65).toFixed(3)})`);
-		vGrad.addColorStop(1, `rgba(88, 255, 132, 0)`);
-		ctx.fillStyle = vGrad;
-		ctx.beginPath();
-		ctx.moveTo(x, topY - 4);
-		ctx.lineTo(x + w * 1.9, crossY);
-		ctx.lineTo(x + w * 1.5, baseY - h * 0.15);
-		ctx.lineTo(x, baseY + 2);
-		ctx.lineTo(x - w * 1.5, baseY - h * 0.15);
-		ctx.lineTo(x - w * 1.9, crossY);
-		ctx.closePath();
-		ctx.fill();
-
-		// 2) Horizontal crossbar emerald + white-hot flare
-		const hGrad = ctx.createLinearGradient(x - armSpan, crossY, x + armSpan, crossY);
-		hGrad.addColorStop(0, 'rgba(84, 255, 128, 0)');
-		hGrad.addColorStop(0.32, `rgba(98, 255, 140, ${(alpha * 0.62).toFixed(3)})`);
-		hGrad.addColorStop(0.5, `rgba(235, 255, 240, ${(alpha * 0.96).toFixed(3)})`);
-		hGrad.addColorStop(0.68, `rgba(98, 255, 140, ${(alpha * 0.62).toFixed(3)})`);
-		hGrad.addColorStop(1, 'rgba(84, 255, 128, 0)');
-		ctx.fillStyle = hGrad;
-		ctx.beginPath();
-		ctx.moveTo(x - armSpan, crossY);
-		ctx.lineTo(x, crossY - Math.max(1.2, w * 0.72));
-		ctx.lineTo(x + armSpan, crossY);
-		ctx.lineTo(x, crossY + Math.max(1.2, w * 0.72));
-		ctx.closePath();
-		ctx.fill();
-
-		// 3) Razor-sharp white-hot inner vertical needle
-		const coreGrad = ctx.createLinearGradient(x, topY, x, baseY);
-		coreGrad.addColorStop(0, 'rgba(230, 255, 236, 0)');
-		coreGrad.addColorStop(0.16, `rgba(236, 255, 242, ${(alpha * 0.95).toFixed(3)})`);
-		coreGrad.addColorStop(0.82, `rgba(210, 255, 222, ${(alpha * 0.85).toFixed(3)})`);
-		coreGrad.addColorStop(1, 'rgba(180, 255, 200, 0)');
-		ctx.fillStyle = coreGrad;
-		ctx.beginPath();
-		ctx.moveTo(x, topY);
-		ctx.lineTo(x + w * 0.52, crossY);
-		ctx.lineTo(x + w * 0.42, baseY - h * 0.14);
-		ctx.lineTo(x, baseY);
-		ctx.lineTo(x - w * 0.42, baseY - h * 0.14);
-		ctx.lineTo(x - w * 0.52, crossY);
-		ctx.closePath();
-		ctx.fill();
-	}
-
 	onMount(() => {
 		let prev = performance.now();
-		const earthCanvas = document.createElement('canvas');
-		const earthCtx = earthCanvas.getContext('2d');
-		let cachedW = 0;
-		let cachedH = 0;
-
 		const bandLevels = new Float32Array(32);
-		const crossGrowth = new Float32Array(CROSS_SLOTS.length);
-		let impact = 0; // 0 = serene Earth, 0.25 = Frame 2, 0.55 = Frame 3, 1.0 = Frame 4 full Third Impact
+		const crossLife = new Float32Array(CROSS_COUNT);
+		let rotAngle = 0;
 		let smoothEnergy = 0;
 		let tSec = 0;
 
@@ -381,10 +307,10 @@
 				activeNode.getByteFrequencyData(freqBuf);
 				const n = freqBuf.length;
 
-				let energySum = 0;
+				let eSum = 0;
 				for (let b = 0; b < 32; b++) {
-					const b0 = Math.max(1, Math.floor(Math.pow(b / 32, 1.7) * 260));
-					const b1 = Math.max(b0 + 1, Math.floor(Math.pow((b + 1) / 32, 1.7) * 260));
+					const b0 = Math.max(1, Math.floor(Math.pow(b / 32, 1.75) * 260));
+					const b1 = Math.max(b0 + 1, Math.floor(Math.pow((b + 1) / 32, 1.75) * 260));
 					let sum = 0;
 					let pk = 0;
 					for (let i = b0; i < b1 && i < n; i++) {
@@ -393,43 +319,32 @@
 						if (v > pk) pk = v;
 					}
 					const avg = sum / Math.max(1, b1 - b0) / 255;
-					const combined = avg * 0.55 + (pk / 255) * 0.45;
+					const combined = avg * 0.5 + (pk / 255) * 0.5;
 					const gated = combined <= 0.055 ? 0 : (combined - 0.055) / 0.945;
-					const target = gated === 0 ? 0 : Math.min(1.15, Math.pow(gated, 1.05));
-					const rate = target > bandLevels[b] ? 20 : 6.5;
+					const target = gated === 0 ? 0 : Math.min(1.2, Math.pow(gated, 1.05));
+					const rate = target > bandLevels[b] ? 22 : 7.5;
 					bandLevels[b] += (target - bandLevels[b]) * Math.min(1, dt * rate);
-					energySum += bandLevels[b];
+					eSum += bandLevels[b];
 				}
-				frameEnergy = energySum / 32;
+				frameEnergy = eSum / 32;
 			} else {
 				for (let b = 0; b < 32; b++) {
-					bandLevels[b] *= Math.max(0, 1 - dt * 6);
+					bandLevels[b] *= Math.max(0, 1 - dt * 7);
 					if (bandLevels[b] < 0.002) bandLevels[b] = 0;
 				}
 			}
 
 			smoothEnergy += (frameEnergy - smoothEnergy) * Math.min(1, dt * 6);
+			rotAngle += dt * (0.2 + smoothEnergy * 0.36);
 
-			// Impact progression: rises smoothly with sound energy toward full Third Impact, recedes to serene Earth on silence
-			if (frameEnergy > 0.025) {
-				const targetImpact = Math.min(1, Math.pow(frameEnergy * 1.45, 0.82));
-				const climbRate = targetImpact > impact ? 0.34 + frameEnergy * 0.55 : 0.14;
-				impact += (targetImpact - impact) * Math.min(1, dt * climbRate);
-				// Also slowly advance impact while sustained audio plays so songs naturally build across Frames 2 -> 3 -> 4
-				impact = Math.min(1, impact + dt * frameEnergy * 0.085);
-			} else {
-				impact = Math.max(0, impact - dt * 0.24);
-			}
-
-			// Animate individual cross pop-in growth
-			for (let i = 0; i < CROSS_SLOTS.length; i++) {
-				const slot = CROSS_SLOTS[i];
-				const active = impact > slot.appearAt;
-				const targetG = active
-					? Math.min(1, (impact - slot.appearAt) / 0.18) * (0.55 + bandLevels[slot.band] * 0.72)
-					: 0;
-				const gRate = targetG > crossGrowth[i] ? 14 : 5.5;
-				crossGrowth[i] += (targetG - crossGrowth[i]) * Math.min(1, dt * gRate);
+			// Update pop-up / fade-out life for each 3D cross based on its frequency band
+			for (let i = 0; i < CROSS_COUNT; i++) {
+				const a = CROSS_ANCHORS[i];
+				const lvl = bandLevels[a.band];
+				const target = lvl > a.threshold ? Math.min(1.15, (lvl - a.threshold) / (1 - a.threshold) * 1.25) : 0;
+				const rate = target > crossLife[i] ? 18 : 5.2;
+				crossLife[i] += (target - crossLife[i]) * Math.min(1, dt * rate);
+				if (crossLife[i] < 0.008) crossLife[i] = 0;
 			}
 
 			if (canvasEl) {
@@ -440,130 +355,213 @@
 					canvasEl.width = targetW;
 					canvasEl.height = targetH;
 				}
-				if (earthCtx && (cachedW !== targetW || cachedH !== targetH)) {
-					earthCanvas.width = targetW;
-					earthCanvas.height = targetH;
-					renderEarthBackdrop(earthCtx, dpr);
-					cachedW = targetW;
-					cachedH = targetH;
-				}
-
 				const ctx = canvasEl.getContext('2d');
 				if (ctx) {
 					ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-					// 1) Serene orbital Earth backdrop (Frame 1)
-					ctx.drawImage(earthCanvas, 0, 0, W, H);
+					ctx.fillStyle = '#000000';
+					ctx.fillRect(0, 0, W, H);
 
-					if (impact > 0.008) {
-						// 2) Crimson-red atmospheric haze bleeding into upper-right space during Third Impact
-						const skyHaze = ctx.createRadialGradient(
-							W * 0.85,
-							H * 0.28,
-							12,
-							W * 0.75,
-							H * 0.34,
-							W * 0.65
-						);
-						skyHaze.addColorStop(0, `rgba(175, 18, 24, ${(impact * 0.42).toFixed(3)})`);
-						skyHaze.addColorStop(0.55, `rgba(110, 12, 18, ${(impact * 0.22).toFixed(3)})`);
-						skyHaze.addColorStop(1, 'rgba(0, 0, 0, 0)');
-						ctx.fillStyle = skyHaze;
-						ctx.fillRect(0, 0, W, H);
+					// 1) Deep-space starfield
+					for (let i = 0; i < STARS.length; i++) {
+						const st = STARS[i];
+						const tw = 0.65 + 0.35 * Math.sin(tSec * 2.2 + st.phase);
+						ctx.fillStyle = `rgba(215, 232, 255, ${(st.alpha * tw).toFixed(3)})`;
+						ctx.fillRect(st.x, st.y, st.r, st.r);
+					}
 
-						// 3) Spreading crimson-orange LCL goo sea clipped to Earth's curved horizon
-						ctx.save();
-						ctx.beginPath();
-						ctx.arc(EARTH_CX, EARTH_CY, EARTH_R + 1.5, 0, Math.PI * 2);
-						ctx.clip();
+					// 2) Outer crimson-amber LCL atmospheric corona behind the revolving globe
+					const coronaR = R + 28 + smoothEnergy * 18;
+					const corona = ctx.createRadialGradient(CX, CY, R * 0.85, CX, CY, coronaR);
+					corona.addColorStop(0, `rgba(255, 86, 24, ${(0.42 + smoothEnergy * 0.3).toFixed(3)})`);
+					corona.addColorStop(0.45, `rgba(190, 24, 14, ${(0.22 + smoothEnergy * 0.22).toFixed(3)})`);
+					corona.addColorStop(1, 'rgba(0, 0, 0, 0)');
+					ctx.fillStyle = corona;
+					ctx.beginPath();
+					ctx.arc(CX, CY, coronaR, 0, Math.PI * 2);
+					ctx.fill();
 
-						for (let l = 0; l < LCL_LOBES.length; l++) {
-							const lobe = LCL_LOBES[l];
-							const p = Math.max(0, Math.min(1, (impact - lobe.delay) / 0.36));
-							if (p <= 0) continue;
-							const ease = 1 - Math.pow(1 - p, 2.2);
-							const rx = lobe.rx * (0.25 + ease * 0.88) + smoothEnergy * 8;
-							const ry = lobe.ry * (0.25 + ease * 0.88) + smoothEnergy * 3;
+					// Project all active crosses into back-hemisphere (behind planet) vs front-hemisphere
+					interface ProjectedCross {
+						bx: number;
+						by: number;
+						nz: number;
+						angle: number;
+						h: number;
+						w: number;
+						alpha: number;
+						hasSoul: boolean;
+						phase: number;
+					}
+					const backCrosses: ProjectedCross[] = [];
+					const frontCrosses: ProjectedCross[] = [];
 
-							const lclGrad = ctx.createRadialGradient(
-								lobe.cx - rx * 0.12,
-								lobe.cy - ry * 0.1,
-								rx * 0.05,
-								lobe.cx,
-								lobe.cy,
-								rx
-							);
-							if (lobe.hot > 0.55) {
-								// Fiery orange-gold LCL interior highlights (Frame 4)
-								lclGrad.addColorStop(0, `rgba(248, 138, 28, ${(0.88 * ease).toFixed(3)})`);
-								lclGrad.addColorStop(0.42, `rgba(218, 56, 16, ${(0.92 * ease).toFixed(3)})`);
-								lclGrad.addColorStop(0.85, `rgba(154, 22, 10, ${(0.95 * ease).toFixed(3)})`);
-								lclGrad.addColorStop(1, `rgba(110, 12, 8, ${(0.9 * ease).toFixed(3)})`);
-							} else {
-								// Deep blood-crimson LCL ocean (Frames 2-4)
-								lclGrad.addColorStop(0, `rgba(214, 52, 16, ${(0.9 * ease).toFixed(3)})`);
-								lclGrad.addColorStop(0.55, `rgba(164, 24, 12, ${(0.94 * ease).toFixed(3)})`);
-								lclGrad.addColorStop(1, `rgba(104, 10, 8, ${(0.92 * ease).toFixed(3)})`);
-							}
-
-							ctx.fillStyle = lclGrad;
-							ctx.beginPath();
-							ctx.ellipse(lobe.cx, lobe.cy, rx, ry, -0.05, 0, Math.PI * 2);
-							ctx.fill();
+					for (let i = 0; i < CROSS_COUNT; i++) {
+						const life = crossLife[i];
+						if (life < 0.02) continue;
+						const a = CROSS_ANCHORS[i];
+						const { nx, ny, nz } = projectSphere(a.lat, a.lon + rotAngle);
+						const bx = CX + nx * R;
+						const by = CY + ny * R;
+						// Radial outward angle from planet center (0 = straight up along -Y)
+						const angle = Math.atan2(nx, -ny);
+						const radialLen = Math.hypot(nx, ny);
+						// Foreshorten height slightly near center of disk, full dramatic height near limb
+						const limbFactor = 0.52 + 0.58 * radialLen;
+						const h = a.maxHeight * life * limbFactor;
+						const w = a.width * (0.72 + life * 0.4);
+						const pulse = 0.86 + 0.14 * Math.sin(tSec * 6.5 + a.phase);
+						const item: ProjectedCross = {
+							bx,
+							by,
+							nz,
+							angle,
+							h,
+							w,
+							alpha: Math.min(1, life * pulse * 1.1),
+							hasSoul: a.hasSoul,
+							phase: a.phase
+						};
+						if (nz < -0.05) {
+							// Only show back-side crosses whose tips poke past the planetary horizon
+							if (radialLen * R + h > R + 2) backCrosses.push(item);
+						} else {
+							frontCrosses.push(item);
 						}
-						ctx.restore();
+					}
 
-						// 4) Rising red-pink soul-spark curtains + luminous emerald-green EoE crosses
+					// 3) Back-hemisphere crosses erupting over the horizon into space
+					if (backCrosses.length > 0) {
 						ctx.save();
 						ctx.globalCompositeOperation = 'lighter';
-
-						for (let i = 0; i < CROSS_SLOTS.length; i++) {
-							const slot = CROSS_SLOTS[i];
-							const g = crossGrowth[i];
-							if (g < 0.03) continue;
-
-							const hY = horizonYAt(slot.x);
-							const baseY = hY + slot.yFrac * (H - hY - 6);
-							const lvl = bandLevels[slot.band];
-							const h = slot.baseHeight * (0.45 + g * 0.72 + lvl * 0.38);
-
-							// Shimmering crimson/pink rising soul-spark column (Frames 2-4)
-							if (slot.hasSoulCurtain) {
-								const cw = slot.curtainWidth;
-								const ch = h * 0.82;
-								const sGrad = ctx.createLinearGradient(slot.x, baseY - ch, slot.x, baseY);
-								sGrad.addColorStop(0, 'rgba(255, 64, 112, 0)');
-								sGrad.addColorStop(0.45, `rgba(255, 76, 122, ${(g * 0.34).toFixed(3)})`);
-								sGrad.addColorStop(0.88, `rgba(255, 130, 158, ${(g * 0.42).toFixed(3)})`);
-								sGrad.addColorStop(1, 'rgba(255, 50, 80, 0)');
-								ctx.fillStyle = sGrad;
-								ctx.fillRect(slot.x - cw * 0.5, baseY - ch, cw, ch);
-
-								// Rising tiny glowing soul-spark motes inside the curtain
-								for (let m = 0; m < 5; m++) {
-									const u = (tSec * (0.42 + (m % 3) * 0.16) + prand(slot.curtainSeed + m * 3.7)) % 1;
-									const mx =
-										slot.x +
-										(prand(slot.curtainSeed + m * 11.3) - 0.5) * cw * 1.15 +
-										Math.sin(tSec * 3 + m + slot.phase) * 1.2;
-									const my = baseY - u * ch;
-									const mAlpha = g * (1 - u) * (0.48 + lvl * 0.45);
-									ctx.fillStyle = `rgba(255, 175, 198, ${mAlpha.toFixed(3)})`;
-									ctx.fillRect(mx, my, 1.3, 2.2);
-								}
-							}
-
-							// Luminous emerald-green Third Impact cross
-							const pulse = 0.84 + 0.16 * Math.sin(tSec * 5.2 + slot.phase);
-							drawEvaCross(
-								ctx,
-								slot.x,
-								baseY,
-								h,
-								slot.width,
-								Math.min(1, g * pulse * (0.8 + lvl * 0.35))
-							);
+						for (let i = 0; i < backCrosses.length; i++) {
+							const c = backCrosses[i];
+							drawRadialCross(ctx, c.bx, c.by, c.angle, c.h, c.w, c.alpha * 0.82, c.hasSoul, tSec, c.phase);
 						}
+						ctx.restore();
+					}
 
+					// 4) Revolving 3D LCL-covered planet sphere
+					ctx.save();
+					ctx.beginPath();
+					ctx.arc(CX, CY, R, 0, Math.PI * 2);
+					ctx.clip();
+
+					// Base 3D-lit molten LCL ocean gradient (upper-left warm sunlit amber -> deep crimson-burgundy)
+					const sphereGrad = ctx.createRadialGradient(
+						CX - R * 0.36,
+						CY - R * 0.34,
+						R * 0.08,
+						CX,
+						CY,
+						R * 1.05
+					);
+					sphereGrad.addColorStop(0, '#ff9c28');
+					sphereGrad.addColorStop(0.28, '#e04214');
+					sphereGrad.addColorStop(0.62, '#9e160c');
+					sphereGrad.addColorStop(0.88, '#4a0808');
+					sphereGrad.addColorStop(1, '#1d0304');
+					ctx.fillStyle = sphereGrad;
+					ctx.fillRect(CX - R, CY - R, R * 2, R * 2);
+
+					// Revolving 3D LCL goo pools & swirling currents
+					for (let p = 0; p < SURFACE_PATCHES.length; p++) {
+						const patch = SURFACE_PATCHES[p];
+						const { nx, ny, nz } = projectSphere(patch.lat, patch.lon + rotAngle);
+						if (nz <= -0.15) continue;
+						const px = CX + nx * R;
+						const py = CY + ny * R;
+						const foreshorten = Math.max(0.18, nz);
+						const rx = patch.rx * foreshorten;
+						const ry = patch.ry * (0.65 + foreshorten * 0.35);
+						const vis = Math.min(1, (nz + 0.15) * 1.15);
+
+						const pg = ctx.createRadialGradient(px, py, 0.5, px, py, Math.max(rx, ry));
+						if (patch.kind === 'amber') {
+							pg.addColorStop(0, `rgba(255, 168, 42, ${(0.42 * vis).toFixed(3)})`);
+							pg.addColorStop(0.55, `rgba(232, 68, 18, ${(0.28 * vis).toFixed(3)})`);
+							pg.addColorStop(1, 'rgba(180, 26, 12, 0)');
+						} else if (patch.kind === 'crimson') {
+							pg.addColorStop(0, `rgba(204, 34, 14, ${(0.52 * vis).toFixed(3)})`);
+							pg.addColorStop(0.65, `rgba(138, 14, 10, ${(0.34 * vis).toFixed(3)})`);
+							pg.addColorStop(1, 'rgba(90, 8, 8, 0)');
+						} else {
+							pg.addColorStop(0, `rgba(52, 4, 6, ${(0.56 * vis).toFixed(3)})`);
+							pg.addColorStop(0.7, `rgba(82, 8, 10, ${(0.28 * vis).toFixed(3)})`);
+							pg.addColorStop(1, 'rgba(52, 4, 6, 0)');
+						}
+						ctx.save();
+						ctx.translate(px, py);
+						ctx.rotate(patch.rot);
+						ctx.scale(1, ry / Math.max(0.1, rx));
+						ctx.fillStyle = pg;
+						ctx.beginPath();
+						ctx.arc(0, 0, rx, 0, Math.PI * 2);
+						ctx.fill();
+						ctx.restore();
+					}
+
+					// Faint rotating orbital meridian lines for crisp Evangelion tactical depth
+					ctx.strokeStyle = `rgba(255, 178, 72, ${(0.1 + smoothEnergy * 0.08).toFixed(3)})`;
+					ctx.lineWidth = 0.65;
+					for (let m = 0; m < 6; m++) {
+						const lon = rotAngle + (m * Math.PI) / 3;
+						ctx.beginPath();
+						let started = false;
+						for (let s = -16; s <= 16; s++) {
+							const lat = (s / 16) * (Math.PI * 0.48);
+							const { nx, ny, nz } = projectSphere(lat, lon);
+							if (nz >= 0) {
+								const x = CX + nx * R;
+								const y = CY + ny * R;
+								if (!started) {
+									ctx.moveTo(x, y);
+									started = true;
+								} else {
+									ctx.lineTo(x, y);
+								}
+							} else {
+								started = false;
+							}
+						}
+						ctx.stroke();
+					}
+
+					// 3D night-side terminator shadow + glossy liquid rim light
+					const shadeGrad = ctx.createRadialGradient(
+						CX - R * 0.34,
+						CY - R * 0.32,
+						R * 0.25,
+						CX + R * 0.15,
+						CY + R * 0.15,
+						R * 1.12
+					);
+					shadeGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+					shadeGrad.addColorStop(0.58, 'rgba(18, 2, 4, 0.22)');
+					shadeGrad.addColorStop(1, 'rgba(8, 0, 2, 0.72)');
+					ctx.fillStyle = shadeGrad;
+					ctx.fillRect(CX - R, CY - R, R * 2, R * 2);
+
+					// Luminous LCL atmospheric Fresnel edge
+					const rimGrad = ctx.createRadialGradient(CX, CY, R - 10, CX, CY, R);
+					rimGrad.addColorStop(0, 'rgba(255, 110, 32, 0)');
+					rimGrad.addColorStop(0.7, `rgba(255, 118, 34, ${(0.28 + smoothEnergy * 0.22).toFixed(3)})`);
+					rimGrad.addColorStop(1, `rgba(255, 198, 92, ${(0.68 + smoothEnergy * 0.25).toFixed(3)})`);
+					ctx.fillStyle = rimGrad;
+					ctx.beginPath();
+					ctx.arc(CX, CY, R, 0, Math.PI * 2);
+					ctx.fill();
+
+					ctx.restore();
+
+					// 5) Front-hemisphere neon-green crosses erupting radially from the LCL surface
+					if (frontCrosses.length > 0) {
+						frontCrosses.sort((a, b) => a.nz - b.nz);
+						ctx.save();
+						ctx.globalCompositeOperation = 'lighter';
+						for (let i = 0; i < frontCrosses.length; i++) {
+							const c = frontCrosses[i];
+							drawRadialCross(ctx, c.bx, c.by, c.angle, c.h, c.w, c.alpha, c.hasSoul, tSec, c.phase);
+						}
 						ctx.restore();
 					}
 				}
@@ -590,7 +588,7 @@
 		<canvas
 			bind:this={canvasEl}
 			class="im-canvas"
-			aria-label="Third Impact Orbital Earth Audio Visualizer"
+			aria-label="Third Impact Revolving LCL Planet Audio Visualizer"
 		></canvas>
 	</div>
 
