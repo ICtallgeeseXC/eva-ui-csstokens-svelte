@@ -47,12 +47,20 @@
 
 	const INNER_RINGS = 8;
 	const OUTER_RINGS = 8;
-	const WING_SECTIONS = ['OBLONGATE', 'CALLOSUM', 'CELEBELLUM', 'CELEBRUM'];
+	const WING_SECTIONS = ['CELEBRUM', 'CELEBELLUM', 'CALLOSUM', 'OBLONGATE'];
 	const WINGS = [
 		{ name: 'MELCHIOR-1', angleDeg: -120 },
 		{ name: 'BALTHASAR-2', angleDeg: 0 },
 		{ name: 'CASPER-3', angleDeg: 120 }
 	];
+
+	// Shared equilateral inverted triangle geometry so all 3 wings lock 100% flush with zero gaps
+	const TRI_S = 40;
+	const TRI_R = TRI_S / Math.sqrt(3);
+	const V_TR_X = TRI_S * 0.5;
+	const V_TR_Y = -TRI_R * 0.5;
+	const V_B_X = 0;
+	const V_B_Y = TRI_R;
 
 	function formatSec(val: number): string {
 		const n = Math.max(0, Math.floor(val));
@@ -112,7 +120,7 @@
 		ctx.fillText(bottomText, x + w * 0.5, y + h * 0.73, w - 6);
 	}
 
-	/** Draw one of the 3 angled MAGI-01 trapezoidal wings with 4 reactive neural strips */
+	/** Draw one of the 3 120°-symmetric MAGI-01 parallelogram wings flush against the central equilateral triangle */
 	function drawMagiWing(
 		ctx: CanvasRenderingContext2D,
 		angleDeg: number,
@@ -123,98 +131,113 @@
 		ctx.translate(CX, CY);
 		ctx.rotate((angleDeg * Math.PI) / 180);
 
-		// Anchor wing flush to one edge of the central inverted triangle
-		const x0 = 16;
-		const len = 72;
-		const halfH = 17.5;
-		const skew = 10;
+		const wingLen = 78;
+		const nameW = 13.5;
+		const totalH = V_B_Y - V_TR_Y; // 1.5 * TRI_R
 
-		// Wing outer trapezoid
+		// Helper: point along the shared triangle edge (f = 0 at V_TR, f = 1 at V_B) plus horizontal offset dx
+		const edgePt = (f: number, dx: number): [number, number] => [
+			V_TR_X + (V_B_X - V_TR_X) * f + dx,
+			V_TR_Y + totalH * f
+		];
+
+		// Solid dark backdrop for the whole wing parallelogram
+		const [p0x, p0y] = edgePt(0, 0);
+		const [p1x, p1y] = edgePt(0, wingLen);
+		const [p2x, p2y] = edgePt(1, wingLen);
+		const [p3x, p3y] = edgePt(1, 0);
+
 		ctx.beginPath();
-		ctx.moveTo(x0, -halfH);
-		ctx.lineTo(x0 + len + skew, -halfH);
-		ctx.lineTo(x0 + len - skew, halfH);
-		ctx.lineTo(x0 - skew * 0.6, halfH);
+		ctx.moveTo(p0x, p0y);
+		ctx.lineTo(p1x, p1y);
+		ctx.lineTo(p2x, p2y);
+		ctx.lineTo(p3x, p3y);
 		ctx.closePath();
-		ctx.fillStyle = 'rgba(8, 2, 0, 0.94)';
+		ctx.fillStyle = 'rgba(6, 1, 0, 0.96)';
 		ctx.fill();
 
-		// 4 longitudinal neural strips acting as 4-stage VU meter
-		const stripH = (halfH * 2) / 4;
+		// 4 parallel neural strips (CELEBRUM -> OBLONGATE) acting as 4-stage VU meter
 		for (let s = 0; s < 4; s++) {
-			const sy0 = -halfH + s * stripH;
-			const sy1 = sy0 + stripH;
-			const frac0 = (sy0 + halfH) / (halfH * 2);
-			const frac1 = (sy1 + halfH) / (halfH * 2);
-			const xl0 = x0 - frac0 * skew * 0.6;
-			const xl1 = x0 - frac1 * skew * 0.6;
-			const xr0 = x0 + len + skew - frac0 * skew * 2;
-			const xr1 = x0 + len + skew - frac1 * skew * 2;
+			const f0 = s / 4;
+			const f1 = (s + 1) / 4;
+			const [a0x, a0y] = edgePt(f0, nameW);
+			const [a1x, a1y] = edgePt(f0, wingLen);
+			const [a2x, a2y] = edgePt(f1, wingLen);
+			const [a3x, a3y] = edgePt(f1, nameW);
 
-			const thresh = (s + 0.35) / 4;
+			// Light from bottom (OBLONGATE, s=3) up to top (CELEBRUM, s=0)
+			const stageIdx = 3 - s;
+			const thresh = (stageIdx + 0.3) / 4;
 			const lit = level > thresh;
-			const intensity = Math.max(0, Math.min(1, (level - s * 0.22) * 2.2));
+			const intensity = Math.max(0, Math.min(1, (level - stageIdx * 0.22) * 2.2));
 
 			ctx.beginPath();
-			ctx.moveTo(xl0 + 13, sy0);
-			ctx.lineTo(xr0, sy0);
-			ctx.lineTo(xr1, sy1);
-			ctx.lineTo(xl1 + 13, sy1);
+			ctx.moveTo(a0x, a0y);
+			ctx.lineTo(a1x, a1y);
+			ctx.lineTo(a2x, a2y);
+			ctx.lineTo(a3x, a3y);
 			ctx.closePath();
 
 			if (lit) {
 				ctx.fillStyle =
 					intensity > 0.85
-						? `rgba(255, 224, 92, ${(0.45 + intensity * 0.45).toFixed(2)})`
-						: `rgba(255, 118, 24, ${(0.25 + intensity * 0.5).toFixed(2)})`;
+						? `rgba(255, 224, 92, ${(0.48 + intensity * 0.44).toFixed(2)})`
+						: `rgba(255, 118, 24, ${(0.28 + intensity * 0.48).toFixed(2)})`;
 				ctx.fill();
 			} else {
-				ctx.fillStyle = 'rgba(255, 84, 18, 0.14)';
+				ctx.fillStyle = 'rgba(220, 68, 16, 0.2)';
 				ctx.fill();
 			}
 
-			ctx.strokeStyle = lit ? '#ffaa2a' : 'rgba(255, 110, 24, 0.72)';
-			ctx.lineWidth = 0.9;
+			ctx.strokeStyle = lit ? '#ffaa2a' : 'rgba(255, 110, 24, 0.78)';
+			ctx.lineWidth = 0.85;
 			ctx.stroke();
 
-			// Neural region label
 			ctx.fillStyle = lit && intensity > 0.8 ? '#000000' : '#ff941a';
-			ctx.font = '700 5.8px "Archivo Narrow", sans-serif';
+			ctx.font = '700 6px "Archivo Narrow", sans-serif';
 			ctx.textAlign = 'center';
 			ctx.textBaseline = 'middle';
-			const midX = (xl0 + 13 + xr0 + xl1 + 13 + xr1) * 0.25;
-			ctx.fillText(WING_SECTIONS[3 - s], midX, (sy0 + sy1) * 0.5 + 0.3);
+			const midX = (a0x + a1x + a2x + a3x) * 0.25;
+			const midY = (a0y + a2y) * 0.5 + 0.2;
+			ctx.fillText(WING_SECTIONS[s], midX, midY);
 		}
 
-		// Inner unit name strip (MELCHIOR-1 / BALTHASAR-2 / CASPER-3)
+		// Inner unit name strip flush against triangle edge (dx: 0 -> nameW)
+		const [n0x, n0y] = edgePt(0, 0);
+		const [n1x, n1y] = edgePt(0, nameW);
+		const [n2x, n2y] = edgePt(1, nameW);
+		const [n3x, n3y] = edgePt(1, 0);
+
 		ctx.beginPath();
-		ctx.moveTo(x0, -halfH);
-		ctx.lineTo(x0 + 13, -halfH);
-		ctx.lineTo(x0 - skew * 0.6 + 13, halfH);
-		ctx.lineTo(x0 - skew * 0.6, halfH);
+		ctx.moveTo(n0x, n0y);
+		ctx.lineTo(n1x, n1y);
+		ctx.lineTo(n2x, n2y);
+		ctx.lineTo(n3x, n3y);
 		ctx.closePath();
-		ctx.fillStyle = level > 0.55 ? 'rgba(255, 148, 26, 0.38)' : 'rgba(180, 48, 12, 0.28)';
+		ctx.fillStyle = level > 0.55 ? 'rgba(255, 148, 26, 0.36)' : 'rgba(180, 48, 12, 0.3)';
 		ctx.fill();
 		ctx.strokeStyle = '#ff7722';
-		ctx.lineWidth = 1.05;
+		ctx.lineWidth = 1.0;
 		ctx.stroke();
 
+		// Align unit name text cleanly along the 60° triangle edge
+		const edgeAngle = Math.atan2(V_B_Y - V_TR_Y, V_B_X - V_TR_X);
 		ctx.save();
-		ctx.translate(x0 + 4.5, 0);
-		ctx.rotate(-Math.PI / 2);
+		ctx.translate((n0x + n1x + n2x + n3x) * 0.25, (n0y + n2y) * 0.5);
+		ctx.rotate(edgeAngle);
 		ctx.fillStyle = level > 0.7 ? '#fff275' : '#ff9c28';
-		ctx.font = '700 5.5px "Archivo Narrow", sans-serif';
+		ctx.font = '700 5.6px "Archivo Narrow", sans-serif';
 		ctx.textAlign = 'center';
 		ctx.textBaseline = 'middle';
 		ctx.fillText(name, 0, 0);
 		ctx.restore();
 
-		// Outer crisp orange border
+		// Crisp outer parallelogram border
 		ctx.beginPath();
-		ctx.moveTo(x0, -halfH);
-		ctx.lineTo(x0 + len + skew, -halfH);
-		ctx.lineTo(x0 + len - skew, halfH);
-		ctx.lineTo(x0 - skew * 0.6, halfH);
+		ctx.moveTo(p0x, p0y);
+		ctx.lineTo(p1x, p1y);
+		ctx.lineTo(p2x, p2y);
+		ctx.lineTo(p3x, p3y);
 		ctx.closePath();
 		ctx.strokeStyle = level > 0.78 ? '#fff275' : '#ff7b1a';
 		ctx.lineWidth = 1.3;
@@ -342,53 +365,53 @@
 						}
 					}
 
-					// 2) Outer 8 concentric Type-666 cipher firewall rings (phosphor green + crimson accents)
-					const cipher = screenCode || '666';
+					// 2) Outer 8 concentric contiguous Type-666 cipher firewall ribbons (packed char-by-char)
+					const cipherChars = (screenCode || '666').split('');
 					for (let r = 0; r < OUTER_RINGS; r++) {
 						const rad = 114 + r * 14.5;
 						const lvl = outerLevels[r];
-						const segs = 20 + r * 4;
-						const step = (Math.PI * 2) / segs;
+						// Dense contiguous character packing (~5.2px arc spacing so digits form an unbroken stream)
+						const charCount = Math.max(60, Math.round((Math.PI * 2 * rad) / 5.2));
+						const step = (Math.PI * 2) / charCount;
 						const rot = ringAngles[r];
+						const fontSize = 6.8 + lvl * 1.1;
 
-						for (let s = 0; s < segs; s++) {
+						ctx.font = `700 ${fontSize.toFixed(1)}px "IBM Plex Mono", monospace`;
+						ctx.textAlign = 'center';
+						ctx.textBaseline = 'middle';
+
+						for (let s = 0; s < charCount; s++) {
 							const a = rot + s * step;
-							// Leave horizontal/vertical cardinal channels like the reference
-							const modH = Math.abs(Math.sin(a));
-							const modV = Math.abs(Math.cos(a));
-							if (modH < 0.055 || modV < 0.045) continue;
+							// Clean cardinal axis channels
+							if (Math.abs(Math.sin(a)) < 0.042 || Math.abs(Math.cos(a)) < 0.036) continue;
 
 							const x = CX + Math.cos(a) * rad;
 							const y = CY + Math.sin(a) * rad;
-							if (x < -16 || x > W + 16 || y < -16 || y > H + 16) continue;
+							if (x < -10 || x > W + 10 || y < -10 || y > H + 10) continue;
 
-							const isActiveSeg = (s + r) % 3 !== 0 || lvl > 0.35;
-							const isFlare = lvl > 0.78 && (s + r) % 2 === 0;
+							const ch = cipherChars[s % cipherChars.length];
+							const isFlare = lvl > 0.78 && Math.floor(s / 3) % 2 === 0;
+							const isRedBand = r >= 6 && Math.floor(s / 6) % 3 === 0;
+							const alpha = Math.min(1, 0.56 + lvl * 0.44);
 
 							ctx.save();
 							ctx.translate(x, y);
 							ctx.rotate(a + Math.PI / 2);
-
-							// Glowing phosphor-green / crimson cipher block
-							const alpha = isActiveSeg ? Math.min(1, 0.42 + lvl * 0.58) : 0.22;
 							ctx.fillStyle = isFlare
 								? `rgba(255, 242, 117, ${alpha.toFixed(2)})`
-								: r >= 6 && s % 3 === 0
-									? `rgba(224, 62, 48, ${alpha.toFixed(2)})`
-									: `rgba(88, 248, 134, ${alpha.toFixed(2)})`;
-							ctx.font = `700 ${5.8 + lvl * 1.4}px "IBM Plex Mono", monospace`;
-							ctx.textAlign = 'center';
-							ctx.textBaseline = 'middle';
-							ctx.fillText(cipher, 0, 0);
+								: isRedBand
+									? `rgba(232, 68, 52, ${alpha.toFixed(2)})`
+									: `rgba(88, 250, 138, ${alpha.toFixed(2)})`;
+							ctx.fillText(ch, 0, 0);
 							ctx.restore();
 						}
 
-						// Thin concentric separator track between cipher bands
+						// Crisp concentric channel separator tracks framing each cipher ribbon
 						ctx.strokeStyle =
 							lvl > 0.65
-								? `rgba(88, 248, 134, ${(0.28 + lvl * 0.4).toFixed(2)})`
-								: 'rgba(64, 150, 86, 0.34)';
-						ctx.lineWidth = 1.0 + lvl * 0.8;
+								? `rgba(88, 248, 134, ${(0.35 + lvl * 0.4).toFixed(2)})`
+								: 'rgba(72, 168, 96, 0.42)';
+						ctx.lineWidth = 1.15 + lvl * 0.65;
 						ctx.beginPath();
 						ctx.arc(CX, CY, rad + 6.8, 0, Math.PI * 2);
 						ctx.stroke();
@@ -413,16 +436,11 @@
 						drawMagiWing(ctx, WINGS[w].angleDeg, WINGS[w].name, wingLevels[w]);
 					}
 
-					// Center inverted triangle: MAGI 01 ORIGINAL
-					const triR = 23;
+					// Center inverted equilateral triangle (exact shared vertices with all 3 wings)
 					ctx.beginPath();
-					for (let i = 0; i < 3; i++) {
-						const a = Math.PI / 2 + (i * Math.PI * 2) / 3;
-						const tx = CX + Math.cos(a) * triR;
-						const ty = CY + Math.sin(a) * triR;
-						if (i === 0) ctx.moveTo(tx, ty);
-						else ctx.lineTo(tx, ty);
-					}
+					ctx.moveTo(CX - V_TR_X, CY + V_TR_Y);
+					ctx.lineTo(CX + V_TR_X, CY + V_TR_Y);
+					ctx.lineTo(CX + V_B_X, CY + V_B_Y);
 					ctx.closePath();
 					ctx.fillStyle = '#050100';
 					ctx.fill();
@@ -433,14 +451,15 @@
 					ctx.fillStyle = bass > 0.72 ? '#fff275' : '#ff941a';
 					ctx.textAlign = 'center';
 					ctx.textBaseline = 'middle';
-					ctx.font = '700 8px "Archivo Narrow", sans-serif';
-					ctx.fillText('MAGI', CX, CY - 6);
-					ctx.font = '700 8.5px "IBM Plex Mono", monospace';
+					ctx.font = '700 7.8px "Archivo Narrow", sans-serif';
+					ctx.fillText('MAGI', CX, CY - 5.5);
+					ctx.font = '700 8.2px "IBM Plex Mono", monospace';
 					ctx.fillText('01', CX, CY + 2.5);
 					ctx.font = '700 4.2px "Archivo Narrow", sans-serif';
-					ctx.fillText('ORIGINAL', CX, CY + 9.5);
+					ctx.fillText('ORIGINAL', CX, CY + 9.2);
 
 					// 5) 4 Corner Capsule-Flanked Telemetry Boxes (exact Type-666 layout)
+					const cipher = screenCode || '666';
 					const hot = bass > 0.7;
 					drawCornerBox(ctx, 16, 10, 114, 32, 'DANANG TYPE-B DEFENSE SCREEN', 'on MAGI-01 ORIGINAL', false, hot);
 					drawCornerBox(
