@@ -303,17 +303,13 @@
 		let elapsedSec = 7;
 		let remainSec = 223231;
 
-		// Offscreen canvases for fast GPU-accelerated holographic bloom (avoids per-glyph shadowBlur)
+		// Offscreen canvases for fast GPU-accelerated holographic bloom (1 blur pass instead of 1000+ per-glyph shadowBlurs)
 		const cipherCanvas = document.createElement('canvas');
 		const cipherCtx = cipherCanvas.getContext('2d');
-		const bloomNearCanvas = document.createElement('canvas');
-		bloomNearCanvas.width = Math.round(W / 3);
-		bloomNearCanvas.height = Math.round(H / 3);
-		const bloomNearCtx = bloomNearCanvas.getContext('2d');
-		const bloomFarCanvas = document.createElement('canvas');
-		bloomFarCanvas.width = Math.round(W / 6);
-		bloomFarCanvas.height = Math.round(H / 6);
-		const bloomFarCtx = bloomFarCanvas.getContext('2d');
+		const bloomCanvas = document.createElement('canvas');
+		bloomCanvas.width = Math.round(W * 0.5);
+		bloomCanvas.height = Math.round(H * 0.5);
+		const bloomCtx = bloomCanvas.getContext('2d');
 
 		const tick = (now: number) => {
 			const dt = Math.min(0.05, Math.max(0.004, (now - prev) / 1000));
@@ -469,11 +465,11 @@
 								const yNorm = y <= 0 ? 0 : y >= H ? 1 : y * invH;
 								const gradT = yNorm * 0.42 + radialTerm;
 								const lutIdx = gradT >= 1 ? GYR_LUT_SIZE - 1 : gradT <= 0 ? 0 : (gradT * (GYR_LUT_SIZE - 1)) | 0;
-								const holoShimmer = 0.86 + 0.14 * Math.sin(ringPhase + s * 0.55);
+								const holoShimmer = 0.9 + 0.1 * Math.sin(ringPhase + s * 0.14);
 								const alpha = baseAlpha * holoShimmer;
 
 								cipherCtx.setTransform(-sinA * dpr, cosA * dpr, -cosA * dpr, -sinA * dpr, x * dpr, y * dpr);
-								cipherCtx.globalAlpha = alpha > 0.78 ? 0.78 : alpha;
+								cipherCtx.globalAlpha = alpha > 0.72 ? 0.72 : alpha;
 								cipherCtx.fillStyle = GYR_LUT[lutIdx];
 								cipherCtx.fillText(cipherChars[s % cipherLen], 0, 0);
 							}
@@ -481,27 +477,24 @@
 
 						avgOuterLvl /= OUTER_RINGS;
 
-						// 2-tier downscale-upscale bilinear bloom (GPU-fast, zero per-glyph shadowBlur)
-						if (bloomNearCtx && bloomFarCtx) {
-							bloomNearCtx.clearRect(0, 0, bloomNearCanvas.width, bloomNearCanvas.height);
-							bloomNearCtx.imageSmoothingEnabled = true;
-							bloomNearCtx.drawImage(cipherCanvas, 0, 0, bloomNearCanvas.width, bloomNearCanvas.height);
-
-							bloomFarCtx.clearRect(0, 0, bloomFarCanvas.width, bloomFarCanvas.height);
-							bloomFarCtx.imageSmoothingEnabled = true;
-							bloomFarCtx.drawImage(bloomNearCanvas, 0, 0, bloomFarCanvas.width, bloomFarCanvas.height);
+						// Single half-res Gaussian bloom pass (smooth uniform phosphor halo, zero moiré blotches, 60fps)
+						if (bloomCtx) {
+							bloomCtx.clearRect(0, 0, bloomCanvas.width, bloomCanvas.height);
+							bloomCtx.imageSmoothingEnabled = true;
+							bloomCtx.imageSmoothingQuality = 'high';
+							bloomCtx.filter = `blur(${(2.4 + avgOuterLvl * 1.4).toFixed(1)}px)`;
+							bloomCtx.drawImage(cipherCanvas, 0, 0, bloomCanvas.width, bloomCanvas.height);
+							bloomCtx.filter = 'none';
 
 							ctx.save();
 							ctx.globalCompositeOperation = 'lighter';
 							ctx.imageSmoothingEnabled = true;
-							// Wide soft phosphor halo
-							ctx.globalAlpha = Math.min(0.9, 0.52 + avgOuterLvl * 0.35);
-							ctx.drawImage(bloomFarCanvas, 0, 0, W, H);
-							// Tight bright inner glow
-							ctx.globalAlpha = Math.min(0.95, 0.68 + avgOuterLvl * 0.25);
-							ctx.drawImage(bloomNearCanvas, 0, 0, W, H);
-							// Crisp holo-transparent digits
-							ctx.globalAlpha = 0.84;
+							ctx.imageSmoothingQuality = 'high';
+							// Smooth holographic phosphor aura
+							ctx.globalAlpha = Math.min(0.95, 0.72 + avgOuterLvl * 0.25);
+							ctx.drawImage(bloomCanvas, 0, 0, W, H);
+							// Crisp slightly holo-transparent digits
+							ctx.globalAlpha = 0.76;
 							ctx.drawImage(cipherCanvas, 0, 0, W, H);
 							ctx.restore();
 						}
