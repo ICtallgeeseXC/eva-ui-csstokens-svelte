@@ -12,6 +12,7 @@ export { default as EvaTerrainWave } from './components/EvaTerrainWave.svelte';
 export { default as EvaFirewallScreen } from './components/EvaFirewallScreen.svelte';
 export { default as EvaToxicityVisualizer } from './components/EvaToxicityVisualizer.svelte';
 export { default as EvaImpactVisualizer } from './components/EvaImpactVisualizer.svelte';
+export { default as EvaWingsVisualizer } from './components/EvaWingsVisualizer.svelte';
 export { default as EvaAudioController } from './components/EvaAudioController.svelte';
 export { default as EvaWaveform } from './components/EvaWaveform.svelte';
 export { default as EvaMagiPanel, type MagiNode } from './components/EvaMagiPanel.svelte';

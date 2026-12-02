@@ -18,7 +18,8 @@
 		EvaTerrainWave,
 		EvaTitleCard,
 		EvaToxicityVisualizer,
-		EvaImpactVisualizer
+		EvaImpactVisualizer,
+		EvaWingsVisualizer
 	} from '$lib';
 
 	interface VizChannel {
@@ -40,7 +41,8 @@
 		{ idx: 8, code: 'TOPO_01:B', camCode: 'X08', title: 'GEOFRONT TERRAIN WAVE' },
 		{ idx: 9, code: 'MAGI_666:B', camCode: 'X09', title: 'TYPE-666 DEFENSE SCREEN' },
 		{ idx: 10, code: 'LCL_TOX:R', camCode: 'X10', title: 'MENTAL TOXICITY LEVEL' },
-		{ idx: 11, code: 'IMPACT_03:G', camCode: 'X11', title: 'THIRD IMPACT HORIZON' }
+		{ idx: 11, code: 'IMPACT_03:G', camCode: 'X11', title: 'THIRD IMPACT HORIZON' },
+		{ idx: 12, code: 'WINGS_01:R', camCode: 'X12', title: 'WINGS OF LIGHT' }
 	];
 
 	let channels = $state<VizChannel[]>([...DEFAULT_CHANNELS]);
@@ -524,8 +526,15 @@
 							externalAnalyser={activeAnalyser}
 							externalTrackLabel={activeTrack}
 						/>
-					{:else}
+					{:else if currentChannel.idx === 11}
 						<EvaImpactVisualizer
+							showControls={false}
+							externalPlaying={activePlaying}
+							externalAnalyser={activeAnalyser}
+							externalTrackLabel={activeTrack}
+						/>
+					{:else}
+						<EvaWingsVisualizer
 							showControls={false}
 							externalPlaying={activePlaying}
 							externalAnalyser={activeAnalyser}
@@ -709,6 +718,7 @@
 	.viz-stage :global(.fw-wrap),
 	.viz-stage :global(.tx-wrap),
 	.viz-stage :global(.im-wrap),
+	.viz-stage :global(.wg-wrap),
 	.viz-stage :global(.eva-pattern) {
 		width: 100%;
 		height: 100%;
@@ -728,6 +738,7 @@
 	.viz-stage :global(.fw-stage),
 	.viz-stage :global(.tx-stage),
 	.viz-stage :global(.im-stage),
+	.viz-stage :global(.wg-stage),
 	.viz-stage :global(.eq-svg),
 	.viz-stage :global(.ps-canvas),
 	.viz-stage :global(.cv-svg),
