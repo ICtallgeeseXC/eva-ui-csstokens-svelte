@@ -183,14 +183,14 @@
 				const b4000 = Math.max(b2000 + 1, hzToBin(4000));
 
 				// 3 frequency bands: Subject 00 (<=500 Hz), Subject 01 (500-2000 Hz), Subject 02 (2000-4000 Hz)
-				const bands: Array<[number, number]> = [
-					[1, Math.min(n, b500)],
-					[Math.min(n - 1, b500), Math.min(n, b2000)],
-					[Math.min(n - 1, b2000), Math.min(n, b4000)]
+				const bands: Array<[number, number, number]> = [
+					[1, Math.min(n, b500), 1.0],
+					[Math.min(n - 1, b500), Math.min(n, b2000), 1.4],
+					[Math.min(n - 1, b2000), Math.min(n, b4000), 1.6]
 				];
 
 				for (let b = 0; b < 3; b++) {
-					const [lo, hi] = bands[b];
+					const [lo, hi, gain] = bands[b];
 					let sum = 0;
 					let pk1 = 0;
 					let pk2 = 0;
@@ -217,8 +217,8 @@
 					}
 					const count = Math.max(1, hi - lo);
 					const avg = sum / count / 255;
-					// Top 4 bins + (2 * avg), divided by 5
-					const combined = ((pk1 + pk2 + pk3 + pk4) / 255 + avg * 2) / 5;
+					// Top 4 bins + (2 * avg), divided by 5, scaled by band gain
+					const combined = (((pk1 + pk2 + pk3 + pk4) / 255 + avg * 2) / 5) * gain;
 					const gated = combined <= 0.055 ? 0 : (combined - 0.055) / 0.945;
 					const target = gated === 0 ? 0 : Math.min(1, Math.pow(gated, 0.88));
 
