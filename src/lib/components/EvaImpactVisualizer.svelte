@@ -189,10 +189,10 @@
 		return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
 	}
 
-	/** Pre-render a realistic rocky Moon with a curved LCL blood spray originating from Earth's direction */
+	/** Pre-render the luminous pink-white EoE Moon with pale blue outer halo & subtle fBm maria */
 	function bakeMoonCanvas(): HTMLCanvasElement {
 		const scale = 3;
-		const pad = 8;
+		const pad = 10;
 		const size = (MOON_R + pad) * 2 * scale;
 		const cx = size * 0.5;
 		const cy = size * 0.5;
@@ -203,29 +203,19 @@
 		c.height = size;
 		const g = c.getContext('2d')!;
 
-		// Subtle distant silver-grey atmospheric halo
-		const halo = g.createRadialGradient(cx, cy, r * 0.88, cx, cy, r + pad * scale);
-		halo.addColorStop(0, 'rgba(195, 202, 215, 0.2)');
-		halo.addColorStop(0.5, 'rgba(120, 128, 145, 0.05)');
+		// Pale ice-blue / periwinkle outer lunar glow matching the EoE reference
+		const halo = g.createRadialGradient(cx, cy, r * 0.86, cx, cy, r + pad * scale);
+		halo.addColorStop(0, 'rgba(180, 212, 255, 0.72)');
+		halo.addColorStop(0.32, 'rgba(130, 172, 255, 0.34)');
+		halo.addColorStop(0.68, 'rgba(90, 125, 220, 0.09)');
 		halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
 		g.fillStyle = halo;
 		g.beginPath();
 		g.arc(cx, cy, r + pad * scale, 0, Math.PI * 2);
 		g.fill();
 
-		// Pixel-accurate fBm lunar surface + spherical shading + curved LCL blood spray from Earth (lower-left)
 		const img = g.getImageData(0, 0, size, size);
 		const d = img.data;
-
-		// Start right on the middle-left limb (~9 o'clock, Earth-facing side) and curve downwards to ~5 o'clock
-		const slashAng = 0.49;
-		const cosS = Math.cos(slashAng);
-		const sinS = Math.sin(slashAng);
-
-		// Sunlight direction from upper-left (matching Earth)
-		const lx = -0.52;
-		const ly = -0.48;
-		const lz = 0.706;
 
 		for (let py = 0; py < size; py++) {
 			const ny = (py + 0.5 - cy) / r;
@@ -235,53 +225,20 @@
 				if (r2 >= 1) continue;
 				const nz = Math.sqrt(1 - r2);
 
-				// Spherical UV for distortion-free lunar regolith fBm
 				const u = Math.atan2(nx, nz) * 2.2;
 				const v = Math.asin(Math.max(-1, Math.min(1, ny))) * 2.2;
 
-				// 4-octave rocky regolith + dark basaltic maria basins
 				const n1 = vnoise(u * 1.4 + 4.2, v * 1.4 + 2.1);
 				const n2 = vnoise(u * 3.1 + 11.7, v * 3.1 + 7.3);
 				const n3 = vnoise(u * 7.2 + 23.1, v * 7.2 + 19.4);
-				const n4 = vnoise(u * 15.0 + 3.8, v * 15.0 + 9.2);
-				const fbm = n1 * 0.5 + n2 * 0.27 + n3 * 0.15 + n4 * 0.08;
+				const fbm = n1 * 0.52 + n2 * 0.3 + n3 * 0.18;
 
-				// Dark maria contrast (low fbm values become dark basaltic seas, high values bright highlands)
-				const mariaMask = Math.max(0, Math.min(1, (fbm - 0.36) * 2.5));
-				const albedo = 68 + mariaMask * 148 + (n4 - 0.5) * 26;
-
-				// 3D lunar lighting (bright sunlit upper-left, deep space shadow on far lower-right)
-				const dot = Math.max(0, nx * lx + ny * ly + nz * lz);
-				const shade = 0.18 + Math.pow(dot, 0.82) * 0.96;
-				const rim = Math.pow(1 - nz, 3.2) * 32;
-
-				let cr = albedo * shade + rim;
-				let cg = albedo * shade * 1.01 + rim;
-				let cb = albedo * shade * 1.04 + rim * 1.05;
-
-				// Rotate Moon coordinates into 9-o'clock -> 5-o'clock downward curved slash frame
-				const ex = nx * cosS + ny * sinS;
-				const ey = -nx * sinS + ny * cosS;
-
-				// Curved LCL blood spray starting at ~9 o'clock (-1, 0) and arcing downwards to ~5 o'clock
-				const curveCenterY = 0.34 + 0.16 * ex * ex;
-				const wobble = (n2 - 0.5) * 0.13 + (n3 - 0.5) * 0.06;
-				const distFromArc = Math.abs(ey - curveCenterY + wobble);
-
-				const halfW = 0.25 + (1 - Math.max(0, -ex)) * 0.06;
-				const feather = 0.085;
-				if (distFromArc < halfW + feather) {
-					const bloodT = Math.max(0, Math.min(1, 1 - (distFromArc - (halfW - feather)) / (feather * 2)));
-					// Rich coagulated crimson-red LCL stained over the lunar craters (preserving subtle crater shading!)
-					const stain = bloodT * 0.92;
-					const bShade = 0.42 + dot * 0.65;
-					const bR = (165 + (ex < -0.25 ? 35 * -ex : 0) + (n3 - 0.5) * 28) * bShade;
-					const bG = (14 + (n3 - 0.5) * 8) * bShade;
-					const bB = (10 + (n3 - 0.5) * 6) * bShade;
-					cr = cr * (1 - stain) + bR * stain;
-					cg = cg * (1 - stain) + bG * stain;
-					cb = cb * (1 - stain) + bB * stain;
-				}
+				// Bright luminous pink-white lunar highlands with soft pink-lavender maria
+				const maria = Math.max(0, Math.min(1, (fbm - 0.34) * 2.1));
+				const rimBlue = Math.pow(1 - nz, 2.4);
+				const cr = 232 + maria * 23 - rimBlue * 18;
+				const cg = 166 + maria * 64 + rimBlue * 16;
+				const cb = 204 + maria * 46 + rimBlue * 42;
 
 				const edgeDist = (1 - Math.sqrt(r2)) * r;
 				const a = edgeDist >= 1 ? 255 : Math.max(0, Math.min(255, Math.round(edgeDist * 255)));
@@ -832,8 +789,8 @@
 						ctx.fillRect(st.x, st.y, st.r, st.r);
 					}
 
-					// 1b) Distant blood-streaked Moon silhouette in upper-right deep space
-					const moonDrawR = MOON_R + 8;
+					// 1b) Luminous pink-white EoE Moon in upper-right deep space
+					const moonDrawR = MOON_R + 10;
 					ctx.imageSmoothingEnabled = true;
 					ctx.imageSmoothingQuality = 'high';
 					ctx.drawImage(
@@ -843,6 +800,48 @@
 						moonDrawR * 2,
 						moonDrawR * 2
 					);
+
+					// 1c) Continuous EoE crimson LCL blood stream shooting from Earth across the Moon into deep space
+					{
+						const sx = CX + R * 0.35;
+						const sy = CY - R * 0.25;
+						const dx = MOON_X - sx;
+						const dy = MOON_Y - sy;
+						const ex = MOON_X + dx * 0.52;
+						const ey = MOON_Y + dy * 0.52;
+						// Gentle curve bowing slightly as the blood jet arcs from Earth across the Moon's face
+						const cpx = MOON_X - dx * 0.08 + dy * 0.09;
+						const cpy = MOON_Y - dy * 0.08 - dx * 0.09;
+						const bandW = MOON_R * 0.38; // proportional to EoE reference (~19% of Moon diameter)
+
+						const jetGrad = ctx.createLinearGradient(sx, sy, ex, ey);
+						jetGrad.addColorStop(0, `rgba(195, 16, 36, ${(0.55 + smoothEnergy * 0.25).toFixed(3)})`);
+						jetGrad.addColorStop(0.55, `rgba(228, 22, 54, ${(0.82 + smoothEnergy * 0.16).toFixed(3)})`);
+						jetGrad.addColorStop(0.76, `rgba(240, 26, 62, ${(0.88 + smoothEnergy * 0.12).toFixed(3)})`);
+						jetGrad.addColorStop(1, 'rgba(145, 10, 28, 0)');
+
+						ctx.save();
+						ctx.lineCap = 'round';
+						// Soft outer crimson bloom
+						ctx.strokeStyle = jetGrad;
+						ctx.globalAlpha = 0.38;
+						ctx.lineWidth = bandW * 2.4;
+						ctx.beginPath();
+						ctx.moveTo(sx, sy);
+						ctx.quadraticCurveTo(cpx, cpy, ex, ey);
+						ctx.stroke();
+
+						// Mid feathered crimson ribbon
+						ctx.globalAlpha = 0.68;
+						ctx.lineWidth = bandW * 1.35;
+						ctx.stroke();
+
+						// Vivid core blood band slashing across the Moon
+						ctx.globalAlpha = 0.92;
+						ctx.lineWidth = bandW * 0.72;
+						ctx.stroke();
+						ctx.restore();
+					}
 
 					// 2) Outer crimson-amber LCL atmospheric corona
 					const coronaR = R + 26 + smoothEnergy * 16;
