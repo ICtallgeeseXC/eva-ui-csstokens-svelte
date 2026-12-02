@@ -33,8 +33,7 @@
 		idx: number;
 		leftId: string;
 		rightId: string;
-		xStart: number;
-		yStart: number;
+		tracePoints: string;
 		xBend: number;
 		yBend: number;
 		hasDiag: boolean;
@@ -42,8 +41,14 @@
 		diagY: number;
 		beadDiagX: number;
 		beadDiagY: number;
+		hasLeftBead: boolean;
+		beadLeftX: number;
+		beadLeftY: number;
 		rightX: number;
 		beadRightX: number;
+		hasOutBead: boolean;
+		beadOutX: number;
+		beadOutY: number;
 	}
 
 	const lanes: LaneSpec[] = Array.from({ length: LANE_COUNT }, (_, i) => {
@@ -53,7 +58,7 @@
 		const xStart = xBend - backLen * COS;
 		const yStart = yBend - backLen * SIN;
 
-		// Staggered diagonal relay distance backwards along the uniform 34deg trace
+		// Staggered diagonal relay distance backwards along the uniform 34deg trace (preserved exactly)
 		const prefD = i % 2 === 0 ? 58 : 108;
 		const altD = 54;
 		const testDiag = (d: number) => ({
@@ -71,12 +76,46 @@
 		const beadDiagX = xBend - beadD * COS;
 		const beadDiagY = yBend - beadD * SIN;
 
-		// Horizontal right relays swept neatly down-left alongside the bend slope
-		const minRightX = xBend + 50;
-		const maxRightX = W - 34;
-		const span = Math.max(20, maxRightX - minRightX);
-		const rightX = minRightX + ((i * 29 + 11) % Math.floor(span));
+		// Outer left PCB horizontal bus entry + 34deg miter bend upstream of diagonal relays
+		const leftArmD = 56 + (i % 2) * 12;
+		const xLeftBend = diag.x - leftArmD * COS;
+		const yLeftBend = diag.y - leftArmD * SIN;
+		const hasLeftElbow = hasDiag && yLeftBend >= 8 && xLeftBend >= 14;
+		const beadLeftD = leftArmD - 13;
+		const beadLeftX = diag.x - beadLeftD * COS;
+		const beadLeftY = diag.y - beadLeftD * SIN;
+
+		// Staggered diagonal staircase for right-hand relays (matching SEQ_008 alternating pairs)
+		const baseRightX = 412 - i * 13.5;
+		const pairStagger = i % 2 === 0 ? -9 : 11;
+		const rightX = Math.max(xBend + 42, Math.min(W - 30, baseRightX + pairStagger));
 		const beadRightX = xBend + 11;
+
+		// Outer right PCB 34deg downward-right exit bend for lower/mid lanes with room to the right
+		const xRightBend = rightX + 52 + (i % 2 === 0 ? 16 : 6);
+		const hasRightElbow = xRightBend <= W - 20;
+		const outLen = 220;
+		const xOut = xRightBend + outLen * COS;
+		const yOut = yBend + outLen * SIN;
+		const outBeadD = 26 + (i % 3) * 14;
+		const beadOutX = xRightBend + outBeadD * COS;
+		const beadOutY = yBend + outBeadD * SIN;
+		const hasOutBead = hasRightElbow && beadOutX < W - 6 && beadOutY < H - 4;
+
+		const pts: string[] = [];
+		if (hasLeftElbow) {
+			pts.push(`0,${yLeftBend.toFixed(1)}`);
+			pts.push(`${xLeftBend.toFixed(1)},${yLeftBend.toFixed(1)}`);
+		} else {
+			pts.push(`${xStart.toFixed(1)},${yStart.toFixed(1)}`);
+		}
+		pts.push(`${xBend.toFixed(1)},${yBend.toFixed(1)}`);
+		if (hasRightElbow) {
+			pts.push(`${xRightBend.toFixed(1)},${yBend.toFixed(1)}`);
+			pts.push(`${xOut.toFixed(1)},${yOut.toFixed(1)}`);
+		} else {
+			pts.push(`${W},${yBend.toFixed(1)}`);
+		}
 
 		const leftNum = 124 + i;
 		const rightNum = 223 + i;
@@ -85,8 +124,7 @@
 			idx: i,
 			leftId: String(leftNum).padStart(5, '0'),
 			rightId: String(rightNum).padStart(5, '0'),
-			xStart,
-			yStart,
+			tracePoints: pts.join(' '),
 			xBend,
 			yBend,
 			hasDiag,
@@ -94,8 +132,14 @@
 			diagY: diag.y,
 			beadDiagX,
 			beadDiagY,
+			hasLeftBead: hasLeftElbow,
+			beadLeftX,
+			beadLeftY,
 			rightX,
-			beadRightX
+			beadRightX,
+			hasOutBead,
+			beadOutX,
+			beadOutY
 		};
 	});
 
@@ -298,13 +342,21 @@
 			{@const diagDisc = disconnectLevel[diagSlot] ?? 0}
 			{@const rightDisc = disconnectLevel[rightSlot] ?? 0}
 
-			<!-- Primary trace line passing cleanly through exact center of both diagonal & horizontal blocks -->
-			<polyline
-				points="{lane.xStart.toFixed(1)},{lane.yStart.toFixed(1)} {lane.xBend.toFixed(1)},{lane.yBend.toFixed(1)} {W},{lane.yBend.toFixed(1)}"
-				class="cv-trace"
-			/>
+			<!-- Primary PCB trace line passing cleanly through both diagonal & horizontal blocks -->
+			<polyline points={lane.tracePoints} class="cv-trace" />
 
 			<!-- Small inline junction beads along the circuit traces matching SEQ_008 -->
+			{#if lane.hasLeftBead}
+				<rect
+					x="-2.4"
+					y="-1.5"
+					width="4.8"
+					height="3"
+					rx="0.6"
+					transform="translate({lane.beadLeftX.toFixed(2)}, {lane.beadLeftY.toFixed(2)}) rotate({DEG})"
+					class="cv-bead"
+				/>
+			{/if}
 			<rect
 				x="-2.4"
 				y="-1.5"
@@ -322,6 +374,17 @@
 				rx="0.6"
 				class="cv-bead"
 			/>
+			{#if lane.hasOutBead}
+				<rect
+					x="-2.4"
+					y="-1.5"
+					width="4.8"
+					height="3"
+					rx="0.6"
+					transform="translate({lane.beadOutX.toFixed(2)}, {lane.beadOutY.toFixed(2)}) rotate({DEG})"
+					class="cv-bead"
+				/>
+			{/if}
 
 			<!-- Left diagonal relay centered mathematically at (diagX, diagY) along the 34deg line -->
 			{#if lane.hasDiag}
