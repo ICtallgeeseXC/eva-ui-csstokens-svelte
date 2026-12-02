@@ -84,16 +84,43 @@
 	let litCounts = $state<number[]>([0, 0, 0]);
 	let peakIndices = $state<number[]>([-1, -1, -1]);
 	let elapsedMin = $state(120);
+	let purityValState = $state(99.9999989);
 	let purityStr = $state('99.9999989%');
+	let infection = $state(0);
+	let virusPulse = $state(0);
 
-	// NERV amber when all subjects are under DANGER; alert red once any subject crosses DANGER (+16.0)
+	// NERV amber when all subjects are under DANGER and purity >= 99%;
+	// alert red once any subject crosses DANGER (+16.0) OR purity drops below 99% (until >= 99%)
 	const anyDanger = $derived(
 		litCounts[0] > DANGER_START_IDX ||
 			litCounts[1] > DANGER_START_IDX ||
 			litCounts[2] > DANGER_START_IDX
 	);
-	const uiColor = $derived(anyDanger ? '#ff311c' : '#ff7b1c');
-	const uiStroke = $derived(anyDanger ? '#ff2a18' : '#ff7014');
+	const isPurityLow = $derived(purityValState < 99);
+	const isPatternBlue = $derived(purityValState < 98);
+	const isAlertRed = $derived(anyDanger || isPurityLow);
+	const uiColor = $derived(isAlertRed ? '#ff311c' : '#ff7b1c');
+	const uiStroke = $derived(isAlertRed ? '#ff2a18' : '#ff7014');
+
+	// Organic viral infection nodes originating at L.C.L. PURITY (378, 30) and spreading outward across the terminal
+	const VIRUS_NODES = [
+		{ x: 378, y: 30, r: 46, delay: 0.0 },
+		{ x: 325, y: 26, r: 62, delay: 0.06 },
+		{ x: 425, y: 42, r: 58, delay: 0.1 },
+		{ x: 268, y: 24, r: 74, delay: 0.16 },
+		{ x: 350, y: 78, r: 70, delay: 0.22 },
+		{ x: 196, y: 28, r: 86, delay: 0.28 },
+		{ x: 280, y: 112, r: 82, delay: 0.34 },
+		{ x: 120, y: 34, r: 92, delay: 0.4 },
+		{ x: 420, y: 128, r: 78, delay: 0.44 },
+		{ x: 185, y: 145, r: 96, delay: 0.5 },
+		{ x: 48, y: 68, r: 94, delay: 0.56 },
+		{ x: 315, y: 185, r: 98, delay: 0.62 },
+		{ x: 46, y: 148, r: 96, delay: 0.68 },
+		{ x: 140, y: 210, r: 108, delay: 0.74 },
+		{ x: 42, y: 212, r: 98, delay: 0.8 },
+		{ x: 430, y: 215, r: 96, delay: 0.84 }
+	] as const;
 
 	let audioEl: HTMLAudioElement | null = null;
 	let audioCtx: AudioContext | null = null;
@@ -162,6 +189,8 @@
 		let liveSeconds = 0;
 		const BASE_PURITY = 99.9999989;
 		let purityVal = BASE_PURITY;
+		let dangerStreak = 0;
+		let infectionVal = 0;
 
 		const tick = (now: number) => {
 			const dt = Math.min(0.05, Math.max(0.004, (now - prev) / 1000));
@@ -264,18 +293,34 @@
 			let displayPurity = purityVal;
 
 			if (dangerCount > 0) {
-				purityVal = Math.max(50, purityVal - dt * (0.0009 + dangerCount * 0.0009));
+				dangerStreak = Math.min(12, dangerStreak + dt * (0.7 + dangerCount * 0.45));
+				const dropRate = 0.002 + dangerCount * 0.01 + dangerStreak * dangerStreak * 0.0045;
+				purityVal = Math.max(50, purityVal - dt * dropRate);
 				displayPurity = purityVal;
 			} else if (maxLit > CAUTION_START_IDX) {
+				dangerStreak = Math.max(0, dangerStreak - dt * 0.6);
 				// Stagnantish in CAUTION zone with subtle sensor flutter
 				displayPurity = Math.min(
 					BASE_PURITY,
 					Math.max(50, purityVal + Math.sin(now * 0.015) * 0.0000004)
 				);
 			} else {
-				purityVal = Math.min(BASE_PURITY, purityVal + dt * 0.0012);
+				dangerStreak = Math.max(0, dangerStreak - dt * 1.6);
+				const recRate = 0.002 + (BASE_PURITY - purityVal) * 0.09;
+				purityVal = Math.min(BASE_PURITY, purityVal + dt * recRate);
 				displayPurity = purityVal;
 			}
+
+			// Viral Pattern Blue spread when purity drops below 98%
+			if (purityVal < 98) {
+				const targetInf = Math.min(1, 0.12 + (98 - purityVal) * 0.35);
+				infectionVal = Math.min(1, Math.max(infectionVal + dt * 0.18, targetInf));
+			} else {
+				infectionVal = Math.max(0, infectionVal - dt * 0.25);
+			}
+			purityValState = purityVal;
+			infection = infectionVal;
+			virusPulse = 0.5 + 0.5 * Math.sin(now * 0.009);
 			purityStr = `${displayPurity.toFixed(7)}%`;
 			const nextPeak = [
 				peaks[0] > 0.03 ? Math.min(SEG_COUNT - 1, Math.round(peaks[0] * SEG_COUNT) - 1) : -1,
@@ -314,7 +359,12 @@
 	});
 </script>
 
-<div class="tx-wrap" class:is-live={isLive} class:is-danger={anyDanger}>
+<div
+	class="tx-wrap"
+	class:is-live={isLive}
+	class:is-danger={isAlertRed}
+	class:is-pattern-blue={isPatternBlue}
+>
 	<div class="tx-stage">
 		<svg
 			viewBox="0 0 {W} {H}"
@@ -344,87 +394,151 @@
 						<feMergeNode in="SourceGraphic" />
 					</feMerge>
 				</filter>
+				<filter id="tx-blue-glow" x="-20%" y="-30%" width="140%" height="160%">
+					<feGaussianBlur in="SourceGraphic" stdDeviation="1.85" result="blur" />
+					<feMerge>
+						<feMergeNode in="blur" />
+						<feMergeNode in="SourceGraphic" />
+					</feMerge>
+				</filter>
+				{#if infection > 0.005}
+					<clipPath id="tx-virus-clip">
+						{#each VIRUS_NODES as node, nIdx}
+							{@const localP = Math.max(0, Math.min(1, (infection - node.delay) / (1 - node.delay * 0.72)))}
+							{#if localP > 0}
+								{@const curR = node.r * localP}
+								<circle cx={node.x} cy={node.y} r={curR.toFixed(1)} />
+								{#if localP < 0.96}
+									{@const ang = nIdx * 1.37 + virusPulse * 0.8}
+									<circle
+										cx={(node.x + Math.cos(ang) * curR * 0.95).toFixed(1)}
+										cy={(node.y + Math.sin(ang) * curR * 0.95).toFixed(1)}
+										r={(6 + localP * 10).toFixed(1)}
+									/>
+								{/if}
+							{/if}
+						{/each}
+					</clipPath>
+				{/if}
 			</defs>
+
+			{#snippet hudTextLayer(color: string, strokeCol: string, bluePass: boolean)}
+				<!-- Top Header: MENTAL TOXICITY LEVEL + ELAPSED TIME / L.C.L. PURITY -->
+				<g filter={bluePass ? 'url(#tx-blue-glow)' : 'url(#tx-red-glow)'} fill={color}>
+					<text
+						x="18"
+						y="32"
+						class="tx-title"
+						textLength="202"
+						lengthAdjust="spacingAndGlyphs"
+					>
+						MENTAL TOXICITY LEVEL
+					</text>
+
+					<text x="230" y="21" class="tx-meta">ELAPSED TIME:</text>
+					<text x="342" y="21" class="tx-meta-val">{elapsedMin} min.</text>
+
+					<text x="230" y="34" class="tx-meta">L.C.L. PURITY</text>
+					<text x="334" y="34" class="tx-meta-val">: {purityStr}</text>
+
+					<!-- Full-width horizontal divider -->
+					<line x1="0" y1="42" x2={W} y2="42" stroke={strokeCol} stroke-width="1.5" />
+
+					<!-- Scale axis labels directly above Row 00 ticks -->
+					<text x={TICK_MINUS100_X} y="54" text-anchor="middle" class="tx-axis">-100.0</text>
+					<text x={TICK_ZERO_X} y="54" text-anchor="middle" class="tx-axis">+0</text>
+					<text x={TICK_PLUS10_X} y="54" text-anchor="middle" class="tx-axis">+10.0</text>
+					<text x={TICK_PLUS16_X} y="54" text-anchor="middle" class="tx-axis">+16.0</text>
+				</g>
+
+				<!-- Three Subject Meter Rows (00 FIRST .C, 01 THIRD .C, 02 SECOND .C) -->
+				{#each SUBJECTS as subj, rIdx}
+					{@const lit = litCounts[rIdx]}
+					{@const inCaution = lit > CAUTION_START_IDX}
+					{@const inDanger = lit > DANGER_START_IDX}
+					{@const tickY1 = subj.yTop + 1}
+					{@const tickY2 = subj.yTop + 9}
+
+					<!-- Per-row mini scale ticks + CAUTION / DANGER markers -->
+					<g
+						filter={bluePass ? 'url(#tx-blue-glow)' : 'url(#tx-red-glow)'}
+						fill={color}
+						stroke={strokeCol}
+					>
+						<line x1={TICK_MINUS100_X} y1={tickY1} x2={TICK_MINUS100_X} y2={tickY2} stroke-width="1.8" />
+						<line x1={TICK_ZERO_X} y1={tickY1} x2={TICK_ZERO_X} y2={tickY2} stroke-width="1.8" />
+						<line x1={TICK_PLUS10_X} y1={tickY1} x2={TICK_PLUS10_X} y2={tickY2} stroke-width="1.8" />
+						<line x1={TICK_PLUS16_X} y1={tickY1} x2={TICK_PLUS16_X} y2={tickY2} stroke-width="1.8" />
+
+						<text
+							x={(TICK_ZERO_X + TICK_PLUS10_X) * 0.5}
+							y={subj.yTop + 8}
+							text-anchor="middle"
+							stroke="none"
+							class="tx-zone"
+							fill={bluePass ? '#6ee7ff' : inCaution ? (isAlertRed ? '#ff6a2b' : '#ffa63b') : color}
+							filter={!bluePass && inCaution ? 'url(#tx-red-hot)' : undefined}
+						>
+							CAUTION
+						</text>
+						<text
+							x={TICK_PLUS16_X + 3.5}
+							y={subj.yTop + 8}
+							text-anchor="start"
+							stroke="none"
+							class="tx-zone"
+							textLength="36"
+							lengthAdjust="spacingAndGlyphs"
+							fill={bluePass ? '#8cf0ff' : inDanger ? '#ff5226' : color}
+							filter={!bluePass && inDanger ? 'url(#tx-red-hot)' : undefined}
+						>
+							DANGER
+						</text>
+					</g>
+
+					<!-- Left Subject Designation Block -->
+					<g filter={bluePass ? 'url(#tx-blue-glow)' : 'url(#tx-red-glow)'} fill={color}>
+						<text x="38" y={subj.yTop + 17} text-anchor="middle" class="tx-subj-lbl">SUBJECT</text>
+						<text x="38" y={subj.yTop + 38} text-anchor="middle" class="tx-subj-num">{subj.num}</text>
+						<text x="38" y={subj.yTop + 49} text-anchor="middle" class="tx-subj-sub">{subj.sub}</text>
+					</g>
+				{/each}
+			{/snippet}
 
 			<rect x="0" y="0" width={W} height={H} fill="#000000" />
 
-			<!-- Top Header: MENTAL TOXICITY LEVEL + ELAPSED TIME / L.C.L. PURITY -->
-			<g filter="url(#tx-red-glow)" fill={uiColor}>
-				<text
-					x="18"
-					y="32"
-					class="tx-title"
-					textLength="202"
-					lengthAdjust="spacingAndGlyphs"
-				>
-					MENTAL TOXICITY LEVEL
-				</text>
+			<!-- Base UI text & dividers (Amber normally, Red on DANGER or L.C.L. Purity < 99%) -->
+			{@render hudTextLayer(uiColor, uiStroke, false)}
 
-				<text x="230" y="21" class="tx-meta">ELAPSED TIME:</text>
-				<text x="342" y="21" class="tx-meta-val">{elapsedMin} min.</text>
+			<!-- Viral Pattern Blue system infection overlay spreading from L.C.L. PURITY outward -->
+			{#if infection > 0.005}
+				<g clip-path="url(#tx-virus-clip)">
+					{@render hudTextLayer('#38d6ff', '#1fb8ff', true)}
+				</g>
+			{/if}
 
-				<text x="230" y="34" class="tx-meta">L.C.L. PURITY</text>
-				<text x="334" y="34" class="tx-meta-val">: {purityStr}</text>
+			<!-- Easter Egg Warning Banner: Purity < 99% (Red) / Pattern Blue < 98% (Angel Blue) -->
+			{#if isPatternBlue}
+				<g filter="url(#tx-blue-glow)" opacity={(0.65 + virusPulse * 0.35).toFixed(2)}>
+					<rect x="230" y="3" width="215" height="9.5" rx="1.2" fill="rgba(0, 38, 62, 0.85)" stroke="#38d6ff" stroke-width="0.9" />
+					<text x="337.5" y="9.8" text-anchor="middle" fill="#6ee7ff" class="tx-alert">
+						PATTERN BLUE // ANGEL CONTAMINATION
+					</text>
+				</g>
+			{:else if isPurityLow}
+				<g filter="url(#tx-red-hot)" opacity={(0.65 + virusPulse * 0.35).toFixed(2)}>
+					<rect x="230" y="3" width="215" height="9.5" rx="1.2" fill="rgba(56, 6, 4, 0.85)" stroke="#ff311c" stroke-width="0.9" />
+					<text x="337.5" y="9.8" text-anchor="middle" fill="#ff5a36" class="tx-alert">
+						L.C.L. PURITY WARNING // BELOW 99.0%
+					</text>
+				</g>
+			{/if}
 
-				<!-- Full-width horizontal divider -->
-				<line x1="0" y1="42" x2={W} y2="42" stroke={uiStroke} stroke-width="1.5" />
-
-				<!-- Scale axis labels directly above Row 00 ticks -->
-				<text x={TICK_MINUS100_X} y="54" text-anchor="middle" class="tx-axis">-100.0</text>
-				<text x={TICK_ZERO_X} y="54" text-anchor="middle" class="tx-axis">+0</text>
-				<text x={TICK_PLUS10_X} y="54" text-anchor="middle" class="tx-axis">+10.0</text>
-				<text x={TICK_PLUS16_X} y="54" text-anchor="middle" class="tx-axis">+16.0</text>
-			</g>
-
-			<!-- Three Subject Meter Rows (00 FIRST .C, 01 THIRD .C, 02 SECOND .C) -->
+			<!-- Three Subject 34-Segment Vertical Pill Meters -->
 			{#each SUBJECTS as subj, rIdx}
 				{@const lit = litCounts[rIdx]}
 				{@const peak = peakIndices[rIdx]}
-				{@const inCaution = lit > CAUTION_START_IDX}
-				{@const inDanger = lit > DANGER_START_IDX}
-				{@const tickY1 = subj.yTop + 1}
-				{@const tickY2 = subj.yTop + 9}
 				{@const barY = subj.yTop + 12}
-
-				<!-- Per-row mini scale ticks + CAUTION / DANGER markers -->
-				<g filter="url(#tx-red-glow)" fill={uiColor} stroke={uiStroke}>
-					<line x1={TICK_MINUS100_X} y1={tickY1} x2={TICK_MINUS100_X} y2={tickY2} stroke-width="1.8" />
-					<line x1={TICK_ZERO_X} y1={tickY1} x2={TICK_ZERO_X} y2={tickY2} stroke-width="1.8" />
-					<line x1={TICK_PLUS10_X} y1={tickY1} x2={TICK_PLUS10_X} y2={tickY2} stroke-width="1.8" />
-					<line x1={TICK_PLUS16_X} y1={tickY1} x2={TICK_PLUS16_X} y2={tickY2} stroke-width="1.8" />
-
-					<text
-						x={(TICK_ZERO_X + TICK_PLUS10_X) * 0.5}
-						y={subj.yTop + 8}
-						text-anchor="middle"
-						stroke="none"
-						class="tx-zone"
-						fill={inCaution ? (anyDanger ? '#ff6a2b' : '#ffa63b') : uiColor}
-						filter={inCaution ? 'url(#tx-red-hot)' : undefined}
-					>
-						CAUTION
-					</text>
-					<text
-						x={TICK_PLUS16_X + 3.5}
-						y={subj.yTop + 8}
-						text-anchor="start"
-						stroke="none"
-						class="tx-zone"
-						textLength="36"
-						lengthAdjust="spacingAndGlyphs"
-						fill={inDanger ? '#ff5226' : uiColor}
-						filter={inDanger ? 'url(#tx-red-hot)' : undefined}
-					>
-						DANGER
-					</text>
-				</g>
-
-				<!-- Left Subject Designation Block -->
-				<g filter="url(#tx-red-glow)" fill={uiColor}>
-					<text x="38" y={subj.yTop + 17} text-anchor="middle" class="tx-subj-lbl">SUBJECT</text>
-					<text x="38" y={subj.yTop + 38} text-anchor="middle" class="tx-subj-num">{subj.num}</text>
-					<text x="38" y={subj.yTop + 49} text-anchor="middle" class="tx-subj-sub">{subj.sub}</text>
-				</g>
 
 				<!-- 34 Vertical Rounded-Pill Segments -->
 				<g filter="url(#tx-bar-glow)">
@@ -507,6 +621,19 @@
 		border-color: #ff311c;
 		outline-color: rgba(255, 49, 28, 0.55);
 		box-shadow: inset 0 0 18px rgba(255, 49, 28, 0.18);
+	}
+
+	.tx-wrap.is-live.is-pattern-blue {
+		border-color: #38d6ff;
+		outline-color: rgba(56, 214, 255, 0.6);
+		box-shadow: inset 0 0 20px rgba(56, 214, 255, 0.22);
+	}
+
+	.tx-alert {
+		font-family: var(--eva-font-num), 'IBM Plex Mono', monospace;
+		font-size: 6.8px;
+		font-weight: 800;
+		letter-spacing: 0.7px;
 	}
 
 	.tx-stage {
