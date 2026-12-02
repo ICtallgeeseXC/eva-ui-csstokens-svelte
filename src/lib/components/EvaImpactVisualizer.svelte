@@ -168,9 +168,28 @@
 	const PLANET_SCALE = 2;
 	const MOON_X = W * 0.85;
 	const MOON_Y = H * 0.2;
-	const MOON_R = 14;
+	const MOON_R = 16;
 
-	/** Pre-render a realistic Evangelion blood-streaked Moon at 3x supersampling */
+	/** Smooth 2D value noise for realistic rocky lunar regolith & maria */
+	function vnoise(x: number, y: number): number {
+		const ix = Math.floor(x);
+		const iy = Math.floor(y);
+		const fx = x - ix;
+		const fy = y - iy;
+		const ux = fx * fx * (3 - 2 * fx);
+		const uy = fy * fy * (3 - 2 * fy);
+		const h = (a: number, b: number) => {
+			const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453123;
+			return v - Math.floor(v);
+		};
+		const a = h(ix, iy);
+		const b = h(ix + 1, iy);
+		const c = h(ix, iy + 1);
+		const d = h(ix + 1, iy + 1);
+		return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+	}
+
+	/** Pre-render a realistic rocky Moon with a curved LCL blood spray originating from Earth's direction */
 	function bakeMoonCanvas(): HTMLCanvasElement {
 		const scale = 3;
 		const pad = 8;
@@ -184,138 +203,100 @@
 		c.height = size;
 		const g = c.getContext('2d')!;
 
-		// Subtle distant lunar glow
+		// Subtle distant silver-grey atmospheric halo
 		const halo = g.createRadialGradient(cx, cy, r * 0.88, cx, cy, r + pad * scale);
-		halo.addColorStop(0, 'rgba(185, 194, 210, 0.22)');
-		halo.addColorStop(0.5, 'rgba(115, 122, 138, 0.06)');
+		halo.addColorStop(0, 'rgba(195, 202, 215, 0.2)');
+		halo.addColorStop(0.5, 'rgba(120, 128, 145, 0.05)');
 		halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
 		g.fillStyle = halo;
 		g.beginPath();
 		g.arc(cx, cy, r + pad * scale, 0, Math.PI * 2);
 		g.fill();
 
-		g.save();
-		g.beginPath();
-		g.arc(cx, cy, r, 0, Math.PI * 2);
-		g.clip();
+		// Pixel-accurate fBm lunar surface + spherical shading + curved LCL blood spray from Earth (lower-left)
+		const img = g.getImageData(0, 0, size, size);
+		const d = img.data;
 
-		// Realistic 3D-lit lunar regolith base (sunlit upper-left matching Earth's sunlight!)
-		const baseGrad = g.createRadialGradient(cx - r * 0.3, cy - r * 0.28, r * 0.08, cx, cy, r * 1.15);
-		baseGrad.addColorStop(0, '#d8dadf');
-		baseGrad.addColorStop(0.42, '#a4a7ae');
-		baseGrad.addColorStop(0.78, '#62666e');
-		baseGrad.addColorStop(1, '#26282e');
-		g.fillStyle = baseGrad;
-		g.fillRect(cx - r, cy - r, r * 2, r * 2);
+		// Angle from Moon toward Earth: dx = CX - MOON_X < 0, dy = CY - MOON_Y > 0 (lower-left ~ 155 deg)
+		const earthAng = Math.atan2(CY - MOON_Y, CX - MOON_X);
+		const cosE = Math.cos(earthAng);
+		const sinE = Math.sin(earthAng);
 
-		// Multi-layered basaltic maria (Oceanus Procellarum, Mare Imbrium, Serenitatis, Tranquillitatis)
-		const maria: Array<[number, number, number, number, number, number]> = [
-			[-0.38, -0.14, 0.36, 0.42, -0.25, 0.44],
-			[-0.16, -0.34, 0.28, 0.24, 0.2, 0.46],
-			[0.14, -0.26, 0.22, 0.22, -0.1, 0.42],
-			[0.34, -0.06, 0.24, 0.2, 0.3, 0.44],
-			[0.48, -0.22, 0.16, 0.14, 0.1, 0.38],
-			[-0.22, 0.18, 0.24, 0.18, -0.3, 0.32],
-			[0.18, 0.12, 0.2, 0.16, 0.15, 0.34]
-		];
-		for (const [mx, my, rx, ry, rot, a] of maria) {
-			const px = cx + mx * r;
-			const py = cy + my * r;
-			const mg = g.createRadialGradient(px, py, 1, px, py, rx * r);
-			mg.addColorStop(0, `rgba(42, 45, 52, ${a})`);
-			mg.addColorStop(0.62, `rgba(56, 60, 68, ${a * 0.65})`);
-			mg.addColorStop(1, 'rgba(56, 60, 68, 0)');
-			g.save();
-			g.translate(px, py);
-			g.rotate(rot);
-			g.scale(1, ry / rx);
-			g.fillStyle = mg;
-			g.beginPath();
-			g.arc(0, 0, rx * r, 0, Math.PI * 2);
-			g.fill();
-			g.restore();
+		// Sunlight direction from upper-left (matching Earth)
+		const lx = -0.52;
+		const ly = -0.48;
+		const lz = 0.706;
+
+		for (let py = 0; py < size; py++) {
+			const ny = (py + 0.5 - cy) / r;
+			for (let px = 0; px < size; px++) {
+				const nx = (px + 0.5 - cx) / r;
+				const r2 = nx * nx + ny * ny;
+				if (r2 >= 1) continue;
+				const nz = Math.sqrt(1 - r2);
+
+				// Spherical UV for distortion-free lunar regolith fBm
+				const u = Math.atan2(nx, nz) * 2.2;
+				const v = Math.asin(Math.max(-1, Math.min(1, ny))) * 2.2;
+
+				// 4-octave rocky regolith + dark basaltic maria basins
+				const n1 = vnoise(u * 1.4 + 4.2, v * 1.4 + 2.1);
+				const n2 = vnoise(u * 3.1 + 11.7, v * 3.1 + 7.3);
+				const n3 = vnoise(u * 7.2 + 23.1, v * 7.2 + 19.4);
+				const n4 = vnoise(u * 15.0 + 3.8, v * 15.0 + 9.2);
+				const fbm = n1 * 0.5 + n2 * 0.27 + n3 * 0.15 + n4 * 0.08;
+
+				// Dark maria contrast (low fbm values become dark basaltic seas, high values bright highlands)
+				const mariaMask = Math.max(0, Math.min(1, (fbm - 0.36) * 2.5));
+				const albedo = 68 + mariaMask * 148 + (n4 - 0.5) * 26;
+
+				// 3D lunar lighting (bright sunlit upper-left, deep space shadow on far lower-right)
+				const dot = Math.max(0, nx * lx + ny * ly + nz * lz);
+				const shade = 0.18 + Math.pow(dot, 0.82) * 0.96;
+				const rim = Math.pow(1 - nz, 3.2) * 32;
+
+				let cr = albedo * shade + rim;
+				let cg = albedo * shade * 1.01 + rim;
+				let cb = albedo * shade * 1.04 + rim * 1.05;
+
+				// Rotate Moon coordinates into Earth-facing frame:
+				// ex > 0 points toward Earth (entry of LCL spray), ex < 0 is away from Earth
+				const ex = nx * cosE + ny * sinE;
+				const ey = -nx * sinE + ny * cosE;
+
+				// Curved LCL blood spray arcing across the sphere from the Earth-facing limb (ex ≈ +1)
+				// across the upper face to the far limb (ex ≈ -1)
+				const curveCenterY = -0.22 * (1 - ex * ex) + 0.06 * ex;
+				const wobble = (n2 - 0.5) * 0.14 + (n3 - 0.5) * 0.07;
+				const distFromArc = Math.abs(ey - curveCenterY + wobble);
+
+				// Slightly wider, organic blood slash (~0.31 half-width mid-disk, tapering slightly toward Earth entry point)
+				const halfW = 0.26 + (1 - Math.max(0, ex)) * 0.07;
+				const feather = 0.085;
+				if (distFromArc < halfW + feather) {
+					const bloodT = Math.max(0, Math.min(1, 1 - (distFromArc - (halfW - feather)) / (feather * 2)));
+					// Rich coagulated crimson-red LCL stained over the lunar craters (preserving subtle crater shading!)
+					const stain = bloodT * 0.92;
+					const bShade = 0.42 + dot * 0.65;
+					const bR = (165 + (ex > 0.3 ? 35 * ex : 0) + (n3 - 0.5) * 28) * bShade;
+					const bG = (14 + (n3 - 0.5) * 8) * bShade;
+					const bB = (10 + (n3 - 0.5) * 6) * bShade;
+					cr = cr * (1 - stain) + bR * stain;
+					cg = cg * (1 - stain) + bG * stain;
+					cb = cb * (1 - stain) + bB * stain;
+				}
+
+				const edgeDist = (1 - Math.sqrt(r2)) * r;
+				const a = edgeDist >= 1 ? 255 : Math.max(0, Math.min(255, Math.round(edgeDist * 255)));
+				const idx = (py * size + px) * 4;
+				d[idx] = cr > 255 ? 255 : cr < 0 ? 0 : cr;
+				d[idx + 1] = cg > 255 ? 255 : cg < 0 ? 0 : cg;
+				d[idx + 2] = cb > 255 ? 255 : cb < 0 ? 0 : cb;
+				d[idx + 3] = Math.max(d[idx + 3], a);
+			}
 		}
 
-		// Fine mottled regolith noise & shadowed impact craters
-		for (let i = 0; i < 65; i++) {
-			const a = prand(i * 9.1 + 1) * Math.PI * 2;
-			const d = Math.sqrt(prand(i * 5.3 + 2)) * r * 0.92;
-			const x = cx + Math.cos(a) * d;
-			const y = cy + Math.sin(a) * d;
-			const cr = (0.45 + prand(i * 13.7) * 1.9) * scale;
-			// Shadowed inner floor + sunlit opposite rim
-			g.fillStyle = 'rgba(28, 30, 36, 0.32)';
-			g.beginPath();
-			g.arc(x - 0.4 * scale, y - 0.4 * scale, cr, 0, Math.PI * 2);
-			g.fill();
-			g.fillStyle = 'rgba(225, 228, 236, 0.24)';
-			g.beginPath();
-			g.arc(x + 0.35 * scale, y + 0.35 * scale, cr * 0.72, 0, Math.PI * 2);
-			g.fill();
-		}
-
-		// Faint Tycho southern crater bright ejecta rays
-		const tychoX = cx + r * 0.08;
-		const tychoY = cy + r * 0.56;
-		g.strokeStyle = 'rgba(232, 236, 244, 0.18)';
-		g.lineWidth = 0.75 * scale;
-		for (let ri = 0; ri < 7; ri++) {
-			const ang = -2.6 + ri * 0.42;
-			const len = (0.28 + prand(ri * 17.3) * 0.48) * r;
-			g.beginPath();
-			g.moveTo(tychoX, tychoY);
-			g.lineTo(tychoX + Math.cos(ang) * len, tychoY + Math.sin(ang) * len);
-			g.stroke();
-		}
-
-		// Sleeker, sharper diagonal crimson blood streak (from ~11 o'clock to ~4 o'clock)
-		g.save();
-		g.translate(cx + r * 0.08, cy - r * 0.02);
-		g.rotate(-0.64);
-		const bandW = r * 0.24;
-		const bandH = r * 2.4;
-
-		// Tight feathered crimson edge
-		const edgeGrad = g.createLinearGradient(-bandW * 0.75, 0, bandW * 0.75, 0);
-		edgeGrad.addColorStop(0, 'rgba(130, 10, 6, 0)');
-		edgeGrad.addColorStop(0.24, 'rgba(162, 16, 8, 0.72)');
-		edgeGrad.addColorStop(0.5, 'rgba(116, 6, 4, 0.92)');
-		edgeGrad.addColorStop(0.76, 'rgba(162, 16, 8, 0.72)');
-		edgeGrad.addColorStop(1, 'rgba(130, 10, 6, 0)');
-		g.fillStyle = edgeGrad;
-		g.fillRect(-bandW * 0.75, -bandH * 0.5, bandW * 1.5, bandH);
-
-		// Organic uneven blood smear core
-		const coreGrad = g.createLinearGradient(0, -r, 0, r);
-		coreGrad.addColorStop(0, 'rgba(196, 30, 10, 0.92)');
-		coreGrad.addColorStop(0.45, 'rgba(128, 8, 5, 0.95)');
-		coreGrad.addColorStop(1, 'rgba(98, 5, 5, 0.92)');
-		g.fillStyle = coreGrad;
-		g.beginPath();
-		g.moveTo(-bandW * 0.42, -r * 1.15);
-		for (let s = 0; s <= 14; s++) {
-			const yy = -r * 1.15 + (s / 14) * r * 2.3;
-			const wob = (prand(s * 7.3 + 2) - 0.5) * bandW * 0.24;
-			g.lineTo(-bandW * 0.4 + wob, yy);
-		}
-		for (let s = 14; s >= 0; s--) {
-			const yy = -r * 1.15 + (s / 14) * r * 2.3;
-			const wob = (prand(s * 11.9 + 5) - 0.5) * bandW * 0.24;
-			g.lineTo(bandW * 0.4 + wob, yy);
-		}
-		g.closePath();
-		g.fill();
-		g.restore();
-
-		// 3D lunar limb terminator vignette
-		const vig = g.createRadialGradient(cx - r * 0.26, cy - r * 0.24, r * 0.42, cx, cy, r);
-		vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
-		vig.addColorStop(0.75, 'rgba(0, 0, 0, 0.22)');
-		vig.addColorStop(1, 'rgba(0, 0, 0, 0.62)');
-		g.fillStyle = vig;
-		g.fillRect(cx - r, cy - r, r * 2, r * 2);
-
-		g.restore();
+		g.putImageData(img, 0, 0);
 		return c;
 	}
 
