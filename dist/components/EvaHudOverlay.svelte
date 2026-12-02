@@ -140,7 +140,11 @@
 </script>
 
 <div class="hud-wrap" class:is-theater={isTheater} bind:this={hudWrapEl}>
-	<div class="hud-frame" style="aspect-ratio: {aspectRatio};">
+	<div
+		class="hud-frame"
+		class:eva-scanlines={isFullscreen || isTheater}
+		style="aspect-ratio: {aspectRatio};"
+	>
 		<!-- Background slot or built-in slideshow -->
 		<div class="hud-bg" class:is-interactive={interactive} aria-hidden={!interactive}>
 			{#if slides.length > 0}
@@ -328,6 +332,10 @@
 		flex: 1;
 		min-height: 0;
 		aspect-ratio: auto !important;
+	}
+
+	.hud-frame.eva-scanlines::after {
+		z-index: 10;
 	}
 
 	@media (max-width: 640px) {
