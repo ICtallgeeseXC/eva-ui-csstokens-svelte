@@ -86,6 +86,10 @@
 	let elapsedMin = $state(120);
 	let purityValState = $state(99.9999989);
 	let purityStr = $state('99.9999989%');
+	let isAngel11Locked = $state(false);
+	let angel11GlitchDx = $state(0);
+	let angel11GlitchDy = $state(0);
+	let angel11Hot = $state(false);
 	let infection = $state(0);
 	let virusPulse = $state(0);
 	let glitchDx = $state(0);
@@ -405,7 +409,28 @@
 			virusPulse = 0.5 + 0.5 * Math.sin(now * 0.009);
 			const formattedPurity = displayPurity.toFixed(7);
 			// Ireul (11th Angel) Easter egg: lock last 2 decimal digits to "11" at <= 97% purity
-			purityStr = displayPurity <= 97 ? `${formattedPurity.slice(0, -2)}11%` : `${formattedPurity}%`;
+			const locked11 = displayPurity <= 97;
+			isAngel11Locked = locked11;
+			purityStr = locked11 ? `${formattedPurity.slice(0, -2)}11%` : `${formattedPurity}%`;
+
+			if (locked11) {
+				// Intermittent glitch bursts on the locked "11" digits
+				const tickSlot = Math.floor(now / 65);
+				const cycle = tickSlot % 37;
+				if (cycle === 3 || cycle === 4 || cycle === 19 || cycle === 20 || cycle === 21) {
+					angel11GlitchDx = cycle % 2 === 0 ? 1.8 : -1.8;
+					angel11GlitchDy = cycle % 3 === 0 ? -0.7 : 0.6;
+					angel11Hot = true;
+				} else {
+					angel11GlitchDx = 0;
+					angel11GlitchDy = 0;
+					angel11Hot = false;
+				}
+			} else {
+				angel11GlitchDx = 0;
+				angel11GlitchDy = 0;
+				angel11Hot = false;
+			}
 			const nextPeak = [
 				peaks[0] > 0.03 ? Math.min(SEG_COUNT - 1, Math.round(peaks[0] * SEG_COUNT) - 1) : -1,
 				peaks[1] > 0.03 ? Math.min(SEG_COUNT - 1, Math.round(peaks[1] * SEG_COUNT) - 1) : -1,
@@ -517,7 +542,18 @@
 					<text x="342" y="21" class="tx-meta-val">{elapsedMin} min.</text>
 
 					<text x="230" y="34" class="tx-meta">L.C.L. PURITY</text>
-					<text x="334" y="34" class="tx-meta-val">: {purityStr}</text>
+					{#if isAngel11Locked}
+						<text x="334" y="34" class="tx-meta-val"
+							>: {purityStr.slice(0, -3)}<tspan
+								dx={angel11GlitchDx}
+								dy={angel11GlitchDy}
+								fill={angel11Hot ? '#d8fbff' : undefined}
+								>{purityStr.slice(-3, -1)}</tspan
+							><tspan dx={-angel11GlitchDx} dy={-angel11GlitchDy}>%</tspan></text
+						>
+					{:else}
+						<text x="334" y="34" class="tx-meta-val">: {purityStr}</text>
+					{/if}
 
 					<!-- Full-width horizontal divider -->
 					<line x1="0" y1="42" x2={W} y2="42" stroke={strokeCol} stroke-width="1.5" />
