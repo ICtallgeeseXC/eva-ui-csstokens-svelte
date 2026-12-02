@@ -175,25 +175,41 @@
 				}
 				activeNode.getByteFrequencyData(freqBuf);
 				const n = freqBuf.length;
+				const sampleRate = activeNode.context?.sampleRate || 48000;
+				const hzToBin = (hz: number) => Math.round((hz * 2 * n) / sampleRate);
 
-				// 3 distinct spectral bands mapped to Subjects 00 (Bass), 01 (Mid/Main), 02 (High-Mid/Treble)
-				const bands: Array<[number, number, number]> = [
-					[1, Math.min(n, 18), 1.08], // Subject 00 (FIRST .C): Sub-bass & bass
-					[14, Math.min(n, 68), 1.24], // Subject 01 (THIRD .C): Core mid / vocal / highest drive
-					[56, Math.min(n, 190), 1.32] // Subject 02 (SECOND .C): Upper-mid & presence transients
+				const b500 = Math.max(2, hzToBin(500));
+				const b2000 = Math.max(b500 + 1, hzToBin(2000));
+				const b4000 = Math.max(b2000 + 1, hzToBin(4000));
+
+				// 3 frequency bands: Subject 00 (<=500 Hz), Subject 01 (500-2000 Hz), Subject 02 (2000-4000 Hz)
+				const bands: Array<[number, number]> = [
+					[1, Math.min(n, b500)],
+					[Math.min(n - 1, b500), Math.min(n, b2000)],
+					[Math.min(n - 1, b2000), Math.min(n, b4000)]
 				];
 
 				for (let b = 0; b < 3; b++) {
-					const [lo, hi, gain] = bands[b];
+					const [lo, hi] = bands[b];
 					let sum = 0;
-					let pk = 0;
+					let pk1 = 0;
+					let pk2 = 0;
 					for (let i = lo; i < hi; i++) {
 						const v = freqBuf[i] ?? 0;
 						sum += v;
-						if (v > pk) pk = v;
+						if (v >= pk1) {
+							pk2 = pk1;
+							pk1 = v;
+						} else if (v > pk2) {
+							pk2 = v;
+						}
 					}
-					const avg = sum / Math.max(1, hi - lo) / 255;
-					const combined = (avg * 0.52 + (pk / 255) * 0.48) * gain;
+					const count = Math.max(1, hi - lo);
+					const avg = sum / count / 255;
+					const top1 = pk1 / 255;
+					const top2 = (count > 1 ? pk2 : pk1) / 255;
+					// Top 2 bins + band avg, with avg accounting for exactly 1/3 of output
+					const combined = (top1 + top2 + avg) / 3;
 					const gated = combined <= 0.055 ? 0 : (combined - 0.055) / 0.945;
 					const target = gated === 0 ? 0 : Math.min(1, Math.pow(gated, 0.88));
 
