@@ -306,8 +306,14 @@
 				);
 			} else {
 				dangerStreak = Math.max(0, dangerStreak - dt * 1.2);
-				const recRate = 0.0015 + (BASE_PURITY - purityVal) * 0.035;
+				const under97 = Math.max(0, 97 - purityVal);
+				const expBoost = under97 > 0 ? 0.045 * (Math.exp(Math.min(10, under97) * 0.55) - 1) : 0;
+				const recRate = 0.0015 + (BASE_PURITY - purityVal) * 0.035 + expBoost;
 				purityVal = Math.min(BASE_PURITY, purityVal + dt * recRate);
+				if (purityVal >= BASE_PURITY) {
+					purityVal = BASE_PURITY;
+					dangerStreak = 0;
+				}
 				displayPurity = purityVal;
 			}
 
