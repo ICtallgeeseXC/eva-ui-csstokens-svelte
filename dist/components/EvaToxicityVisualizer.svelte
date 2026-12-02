@@ -160,6 +160,8 @@
 		const peaks = [0, 0, 0];
 		const peakHold = [0, 0, 0];
 		let liveSeconds = 0;
+		const BASE_PURITY = 99.9999989;
+		let purityVal = BASE_PURITY;
 
 		const tick = (now: number) => {
 			const dt = Math.min(0.05, Math.max(0.004, (now - prev) / 1000));
@@ -181,7 +183,6 @@
 					[56, Math.min(n, 190), 1.32] // Subject 02 (SECOND .C): Upper-mid & presence transients
 				];
 
-				let maxEnergy = 0;
 				for (let b = 0; b < 3; b++) {
 					const [lo, hi, gain] = bands[b];
 					let sum = 0;
@@ -195,7 +196,6 @@
 					const combined = (avg * 0.52 + (pk / 255) * 0.48) * gain;
 					const gated = combined <= 0.055 ? 0 : (combined - 0.055) / 0.945;
 					const target = gated === 0 ? 0 : Math.min(1, Math.pow(gated, 0.88));
-					if (target > maxEnergy) maxEnergy = target;
 
 					const rate = target > smooth[b] ? 24 : 8.5;
 					smooth[b] += (target - smooth[b]) * Math.min(1, dt * rate);
@@ -212,11 +212,6 @@
 
 				liveSeconds += dt;
 				elapsedMin = 120 + Math.floor(liveSeconds / 60);
-
-				// Subtle L.C.L. purity micro-fluctuation under high toxicity load
-				const drop = Math.round(maxEnergy * maxEnergy * 420);
-				const frac = Math.max(9990000, 9999989 - drop);
-				purityStr = `99.${String(frac).padStart(7, '0')}%`;
 			} else {
 				for (let b = 0; b < 3; b++) {
 					smooth[b] *= Math.max(0, 1 - dt * 9);
@@ -224,7 +219,6 @@
 					peaks[b] *= Math.max(0, 1 - dt * 6);
 					if (peaks[b] < 0.005) peaks[b] = 0;
 				}
-				purityStr = '99.9999989%';
 			}
 
 			const nextLit = [
@@ -232,6 +226,32 @@
 				Math.round(smooth[1] * SEG_COUNT),
 				Math.round(smooth[2] * SEG_COUNT)
 			];
+
+			// L.C.L. Purity dynamics:
+			// - DANGER: continuously drops
+			// - CAUTION: stagnantish (tiny micro-jitter, negligible drift)
+			// - Below CAUTION: recovers back up toward 99.9999989%
+			const dangerCount =
+				(nextLit[0] > DANGER_START_IDX ? 1 : 0) +
+				(nextLit[1] > DANGER_START_IDX ? 1 : 0) +
+				(nextLit[2] > DANGER_START_IDX ? 1 : 0);
+			const maxLit = Math.max(nextLit[0], nextLit[1], nextLit[2]);
+			let displayPurity = purityVal;
+
+			if (dangerCount > 0) {
+				purityVal = Math.max(50, purityVal - dt * (0.0009 + dangerCount * 0.0009));
+				displayPurity = purityVal;
+			} else if (maxLit > CAUTION_START_IDX) {
+				// Stagnantish in CAUTION zone with subtle sensor flutter
+				displayPurity = Math.min(
+					BASE_PURITY,
+					Math.max(50, purityVal + Math.sin(now * 0.015) * 0.0000004)
+				);
+			} else {
+				purityVal = Math.min(BASE_PURITY, purityVal + dt * 0.0012);
+				displayPurity = purityVal;
+			}
+			purityStr = `${displayPurity.toFixed(7)}%`;
 			const nextPeak = [
 				peaks[0] > 0.03 ? Math.min(SEG_COUNT - 1, Math.round(peaks[0] * SEG_COUNT) - 1) : -1,
 				peaks[1] > 0.03 ? Math.min(SEG_COUNT - 1, Math.round(peaks[1] * SEG_COUNT) - 1) : -1,
