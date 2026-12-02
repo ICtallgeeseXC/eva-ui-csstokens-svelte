@@ -103,6 +103,7 @@
 	);
 	const isPurityLow = $derived(purityValState < 99);
 	const isPatternBlue = $derived(purityValState <= 98);
+	const isPatternBlueFull = $derived(purityValState <= 97);
 	const isAlertRed = $derived(anyDanger || isPurityLow);
 	const uiColor = $derived(isAlertRed ? '#ff311c' : '#ff7b1c');
 	const uiStroke = $derived(isAlertRed ? '#ff2a18' : '#ff7014');
@@ -676,10 +677,10 @@
 				<g filter="url(#tx-blue-glow)" opacity={(0.65 + virusPulse * 0.35).toFixed(2)}>
 					<rect x="230" y="3" width="215" height="9.5" rx="1.2" fill="rgba(0, 38, 62, 0.85)" stroke="#38d6ff" stroke-width="0.9" />
 					<text x="337.5" y="9.8" text-anchor="middle" fill="#6ee7ff" class="tx-alert">
-						{#if infection > 0.99}
-							PATTERN BLUE // XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-						{:else}
+						{#if isPatternBlueFull}
 							PATTERN BLUE // 11TH ANGEL IRUEL - TERROR OF GOD
+						{:else}
+							PATTERN BLUE // XXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 						{/if}
 					</text>
 				</g>
