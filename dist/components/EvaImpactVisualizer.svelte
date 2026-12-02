@@ -217,8 +217,8 @@
 		const img = g.getImageData(0, 0, size, size);
 		const d = img.data;
 
-		// Mirror the red band so it curves smoothly downwards from upper-left (~11 o'clock) to lower-right (~4 o'clock)
-		const slashAng = 0.78;
+		// Start right on the middle-left limb (~9 o'clock, Earth-facing side) and curve downwards to ~5 o'clock
+		const slashAng = 0.49;
 		const cosS = Math.cos(slashAng);
 		const sinS = Math.sin(slashAng);
 
@@ -259,13 +259,13 @@
 				let cg = albedo * shade * 1.01 + rim;
 				let cb = albedo * shade * 1.04 + rim * 1.05;
 
-				// Rotate Moon coordinates into top-left -> bottom-right diagonal slash frame
+				// Rotate Moon coordinates into 9-o'clock -> 5-o'clock downward curved slash frame
 				const ex = nx * cosS + ny * sinS;
 				const ey = -nx * sinS + ny * cosS;
 
-				// Curved LCL blood spray arcing downwards from upper-left to lower-right across the lunar sphere
-				const curveCenterY = -0.16 * (1 - ex * ex) - 0.04 * ex;
-				const wobble = (n2 - 0.5) * 0.14 + (n3 - 0.5) * 0.07;
+				// Curved LCL blood spray starting at ~9 o'clock (-1, 0) and arcing downwards to ~5 o'clock
+				const curveCenterY = 0.34 + 0.16 * ex * ex;
+				const wobble = (n2 - 0.5) * 0.13 + (n3 - 0.5) * 0.06;
 				const distFromArc = Math.abs(ey - curveCenterY + wobble);
 
 				const halfW = 0.25 + (1 - Math.max(0, -ex)) * 0.06;
