@@ -88,6 +88,7 @@
 	let purityStr = $state('99.9999989%');
 	let infection = $state(0);
 	let virusPulse = $state(0);
+	let glitchDx = $state(0);
 
 	// NERV amber when all subjects are under DANGER and purity >= 99%;
 	// alert red once any subject crosses DANGER (+16.0) OR purity drops below 99% (until >= 99%)
@@ -102,25 +103,70 @@
 	const uiColor = $derived(isAlertRed ? '#ff311c' : '#ff7b1c');
 	const uiStroke = $derived(isAlertRed ? '#ff2a18' : '#ff7014');
 
-	// Organic viral infection nodes originating at L.C.L. PURITY (378, 30) and spreading outward across the terminal
-	const VIRUS_NODES = [
-		{ x: 378, y: 30, r: 46, delay: 0.0 },
-		{ x: 325, y: 26, r: 62, delay: 0.06 },
-		{ x: 425, y: 42, r: 58, delay: 0.1 },
-		{ x: 268, y: 24, r: 74, delay: 0.16 },
-		{ x: 350, y: 78, r: 70, delay: 0.22 },
-		{ x: 196, y: 28, r: 86, delay: 0.28 },
-		{ x: 280, y: 112, r: 82, delay: 0.34 },
-		{ x: 120, y: 34, r: 92, delay: 0.4 },
-		{ x: 420, y: 128, r: 78, delay: 0.44 },
-		{ x: 185, y: 145, r: 96, delay: 0.5 },
-		{ x: 48, y: 68, r: 94, delay: 0.56 },
-		{ x: 315, y: 185, r: 98, delay: 0.62 },
-		{ x: 46, y: 148, r: 96, delay: 0.68 },
-		{ x: 140, y: 210, r: 108, delay: 0.74 },
-		{ x: 42, y: 212, r: 98, delay: 0.8 },
-		{ x: 430, y: 215, r: 96, delay: 0.84 }
-	] as const;
+	// Ireul / MAGI-style stepped orthogonal memory-block invasion originating at the L.C.L. PURITY '%' sign (411, 31)
+	interface VirusCell {
+		x: number;
+		y: number;
+		w: number;
+		h: number;
+		threshold: number;
+		hasBar: boolean;
+	}
+
+	const VIRUS_CELLS: VirusCell[] = (() => {
+		const COLS = 24;
+		const ROWS = 16;
+		const cw = W / COLS;
+		const ch = H / ROWS;
+		const ox = 411; // exact '%' sign of L.C.L. PURITY
+		const oy = 31;
+		const hash = (a: number, b: number) => {
+			const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453123;
+			return v - Math.floor(v);
+		};
+
+		const raw: Array<{ x: number; y: number; w: number; h: number; score: number; hasBar: boolean }> =
+			[];
+		let minS = Infinity;
+		let maxS = -Infinity;
+
+		for (let r = 0; r < ROWS; r++) {
+			const rowLead = hash(r, 9.13) * 0.16;
+			for (let c = 0; c < COLS; c++) {
+				const x = c * cw;
+				const y = r * ch;
+				const cx = x + cw * 0.5;
+				const cy = y + ch * 0.5;
+				const dx = (cx - ox) / W;
+				const dy = (cy - oy) / H;
+				const dist = Math.hypot(dx * 0.92, dy * 1.06);
+				const jitter = hash(c, r) * 0.065;
+				// Guarantee the '%' cell itself is always first (score 0)
+				const isOrigin = Math.abs(cx - ox) < cw * 0.7 && Math.abs(cy - oy) < ch * 0.7;
+				const score = isOrigin ? 0 : dist + rowLead + jitter;
+				if (score < minS) minS = score;
+				if (score > maxS) maxS = score;
+				raw.push({
+					x: x - 0.3,
+					y: y - 0.3,
+					w: cw + 0.6,
+					h: ch + 0.6,
+					score,
+					hasBar: hash(c + 17, r + 31) > 0.55
+				});
+			}
+		}
+
+		const span = Math.max(0.0001, maxS - minS);
+		return raw.map((cell) => ({
+			x: cell.x,
+			y: cell.y,
+			w: cell.w,
+			h: cell.h,
+			threshold: ((cell.score - minS) / span) * 0.96,
+			hasBar: cell.hasBar
+		}));
+	})();
 
 	let audioEl: HTMLAudioElement | null = null;
 	let audioCtx: AudioContext | null = null;
@@ -318,11 +364,23 @@
 			}
 
 			// Viral Pattern Blue spread directly tied to L.C.L. purity:
-			// starts showing at 98.0% and reaches 100% full blue at 97.0%
+			// starts showing on the '%' sign at 98.0% and reaches 100% full blue at 97.0%
 			const targetInf =
-				purityVal <= 98 ? Math.max(0.06, Math.min(1, 98 - purityVal)) : 0;
-			infectionVal += (targetInf - infectionVal) * Math.min(1, dt * 8);
+				purityVal <= 98 ? Math.max(0.015, Math.min(1, 98 - purityVal)) : 0;
+			const prevInf = infectionVal;
+			infectionVal += (targetInf - infectionVal) * Math.min(1, dt * 7);
 			if (infectionVal < 0.002) infectionVal = 0;
+
+			// Brief horizontal CRT glitch slice during active infection transition
+			const infDelta = Math.abs(infectionVal - prevInf);
+			if (infectionVal > 0.01 && infectionVal < 0.99 && infDelta > 0.00025) {
+				const slice = Math.floor(now / 75);
+				const burst = slice % 7 === 0 || slice % 13 === 0;
+				glitchDx = burst ? (slice % 2 === 0 ? 2.4 : -2.4) : 0;
+			} else {
+				glitchDx = 0;
+			}
+
 			purityValState = purityVal;
 			infection = infectionVal;
 			virusPulse = 0.5 + 0.5 * Math.sin(now * 0.009);
@@ -408,21 +466,15 @@
 				</filter>
 				{#if infection > 0.005}
 					<clipPath id="tx-virus-clip">
-						{#each VIRUS_NODES as node, nIdx}
-							{@const localP = Math.max(0, Math.min(1, (infection - node.delay) / (1 - node.delay * 0.72)))}
-							{#if localP > 0}
-								{@const curR = node.r * localP}
-								<circle cx={node.x} cy={node.y} r={curR.toFixed(1)} />
-								{#if localP < 0.96}
-									{@const ang = nIdx * 1.37 + virusPulse * 0.8}
-									<circle
-										cx={(node.x + Math.cos(ang) * curR * 0.95).toFixed(1)}
-										cy={(node.y + Math.sin(ang) * curR * 0.95).toFixed(1)}
-										r={(6 + localP * 10).toFixed(1)}
-									/>
+						{#if infection >= 0.99}
+							<rect x="0" y="0" width={W} height={H} />
+						{:else}
+							{#each VIRUS_CELLS as cell}
+								{#if infection >= cell.threshold}
+									<rect x={cell.x} y={cell.y} width={cell.w} height={cell.h} />
 								{/if}
-							{/if}
-						{/each}
+							{/each}
+						{/if}
 					</clipPath>
 				{/if}
 			</defs>
@@ -515,11 +567,44 @@
 			<!-- Base UI text & dividers (Amber normally, Red on DANGER or L.C.L. Purity < 99%) -->
 			{@render hudTextLayer(uiColor, uiStroke, false)}
 
-			<!-- Viral Pattern Blue system infection overlay spreading from L.C.L. PURITY outward -->
+			<!-- Viral Pattern Blue stepped MAGI block infection overlay spreading from '%' outward -->
 			{#if infection > 0.005}
 				<g clip-path="url(#tx-virus-clip)">
-					{@render hudTextLayer('#38d6ff', '#1fb8ff', true)}
+					<g transform={glitchDx !== 0 ? `translate(${glitchDx}, 0)` : undefined}>
+						{@render hudTextLayer('#38d6ff', '#1fb8ff', true)}
+					</g>
 				</g>
+
+				<!-- Stepped Ireul/BALTHASAR-2 memory-block corruption frontier while actively invading -->
+				{#if infection < 0.99}
+					<g pointer-events="none">
+						{#each VIRUS_CELLS as cell}
+							{@const delta = infection - cell.threshold}
+							{#if delta >= 0 && delta < 0.075}
+								<rect
+									x={cell.x + 0.5}
+									y={cell.y + 0.5}
+									width={cell.w - 1}
+									height={cell.h - 1}
+									fill="rgba(56, 214, 255, 0.16)"
+									stroke="#38d6ff"
+									stroke-width="0.7"
+									opacity={(1 - delta / 0.075).toFixed(2)}
+								/>
+								{#if cell.hasBar}
+									<rect
+										x={cell.x + 1}
+										y={cell.y + cell.h * 0.35}
+										width={cell.w * 0.72}
+										height="2.2"
+										fill="#000000"
+										opacity={((1 - delta / 0.075) * 0.85).toFixed(2)}
+									/>
+								{/if}
+							{/if}
+						{/each}
+					</g>
+				{/if}
 			{/if}
 
 			<!-- Easter Egg Warning Banner: Purity < 99% (Red) / Pattern Blue < 98% (Angel Blue) -->
