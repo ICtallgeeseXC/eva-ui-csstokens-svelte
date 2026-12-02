@@ -60,58 +60,114 @@
 		alpha: 0.2 + prand(i * 13.7) * 0.55
 	}));
 
-	// Simplified real Earth continental outlines [lonDeg, latDeg] submerged under the crimson LCL sea
+	// Detailed real Earth continental & island outlines [lonDeg, latDeg] submerged under the crimson LCL sea
 	const CONTINENTS_DEG: Array<Array<[number, number]>> = [
-		// North America
+		// North America (Alaska, Hudson Bay, Florida, Gulf of Mexico, Baja)
 		[
-			[-166, 65], [-140, 70], [-115, 70], [-95, 68], [-82, 62], [-64, 58], [-55, 50],
-			[-68, 44], [-75, 36], [-81, 25], [-88, 29], [-97, 26], [-96, 18], [-84, 10],
-			[-78, 8], [-92, 15], [-105, 20], [-112, 28], [-118, 34], [-124, 42], [-128, 52],
-			[-142, 60], [-158, 58]
+			[-168, 65], [-162, 70], [-142, 70], [-126, 70], [-110, 68], [-95, 69], [-82, 65],
+			[-90, 62], [-94, 58], [-88, 55], [-80, 52], [-78, 58], [-76, 62], [-66, 60],
+			[-60, 54], [-55, 51], [-61, 46], [-66, 44], [-71, 41], [-75, 35], [-80, 31],
+			[-80, 25], [-82, 25], [-83, 29], [-89, 30], [-94, 29], [-97, 26], [-97, 20],
+			[-92, 18], [-88, 21], [-87, 17], [-83, 15], [-83, 10], [-78, 8], [-80, 7],
+			[-85, 10], [-92, 15], [-98, 16], [-105, 19], [-109, 25], [-114, 31], [-112, 27],
+			[-110, 23], [-113, 26], [-117, 32], [-121, 35], [-124, 41], [-124, 48], [-129, 53],
+			[-136, 58], [-146, 61], [-154, 58], [-162, 55], [-166, 60]
 		],
+		// Cuba & Hispaniola
+		[[-84, 22], [-79, 23], [-74, 20], [-77, 19], [-82, 21]],
 		// Greenland
 		[
-			[-52, 60], [-42, 60], [-22, 70], [-20, 81], [-45, 82], [-64, 76], [-54, 68]
+			[-52, 60], [-44, 60], [-36, 65], [-22, 70], [-18, 76], [-22, 82], [-38, 83],
+			[-56, 81], [-68, 76], [-58, 71], [-53, 66]
 		],
+		// Iceland
+		[[-24, 64], [-18, 66], [-13, 65], [-16, 63], [-22, 63]],
 		// South America
 		[
-			[-78, 9], [-68, 11], [-58, 7], [-50, 1], [-35, -6], [-38, -14], [-42, -23],
-			[-52, -33], [-64, -42], [-68, -54], [-74, -52], [-73, -38], [-71, -20],
-			[-80, -5], [-79, 2]
+			[-78, 9], [-74, 11], [-68, 11], [-62, 10], [-54, 6], [-50, 1], [-44, -2],
+			[-35, -6], [-35, -10], [-39, -15], [-40, -21], [-44, -23], [-49, -28], [-53, -34],
+			[-58, -38], [-64, -42], [-66, -47], [-68, -54], [-72, -55], [-75, -50], [-73, -41],
+			[-72, -33], [-70, -20], [-76, -14], [-81, -5], [-80, 1], [-78, 6]
 		],
-		// Europe & Asia (Eurasia)
+		// UK & Ireland
+		[[-6, 50], [-3, 53], [-5, 57], [-2, 58], [1, 53], [1, 51], [-3, 50]],
+		[[-10, 52], [-9, 54], [-6, 55], [-6, 52]],
+		// Eurasia (Iberia, Italy, Greece, Scandinavia, Siberia, Arabia, India, SE Asia, Kamchatka)
 		[
-			[-9, 37], [-9, 43], [-1, 48], [6, 54], [12, 58], [22, 64], [36, 69],
-			[60, 72], [95, 75], [135, 72], [170, 66], [162, 55], [142, 52], [132, 42],
-			[122, 38], [121, 30], [116, 22], [108, 14], [102, 6], [98, 16], [88, 22],
-			[78, 8], [70, 22], [60, 25], [50, 28], [44, 13], [34, 30], [28, 37],
-			[22, 37], [14, 41], [6, 43], [-2, 37]
+			[-9, 37], [-9, 43], [-2, 43], [-4, 48], [2, 51], [8, 54], [9, 57], [11, 55],
+			[6, 59], [5, 62], [14, 68], [24, 71], [30, 70], [26, 65], [21, 61], [28, 60],
+			[22, 56], [19, 54], [32, 66], [42, 68], [58, 70], [72, 73], [92, 76], [112, 74],
+			[136, 72], [162, 69], [178, 66], [168, 61], [160, 56], [156, 51], [158, 58],
+			[148, 59], [140, 54], [141, 48], [135, 43], [130, 40], [129, 35], [126, 35],
+			[125, 39], [121, 39], [118, 38], [122, 35], [122, 30], [119, 25], [114, 22],
+			[108, 21], [109, 15], [107, 10], [103, 11], [100, 13], [102, 7], [104, 2],
+			[101, 4], [98, 12], [96, 17], [92, 22], [87, 21], [82, 16], [79, 9], [76, 9],
+			[73, 18], [69, 23], [66, 25], [58, 25], [52, 27], [48, 30], [51, 25], [56, 24],
+			[59, 22], [54, 17], [45, 13], [42, 14], [39, 21], [35, 28], [33, 30], [35, 34],
+			[36, 37], [28, 37], [26, 40], [23, 38], [20, 40], [15, 44], [18, 40], [15, 38],
+			[12, 42], [9, 44], [5, 43], [1, 41], [-2, 37], [-6, 36]
 		],
-		// Japan (Tokyo-3)
+		// Sri Lanka
+		[[80, 9], [82, 7], [80, 6], [79, 8]],
+		// Japan (Honshu, Hokkaido, Kyushu)
+		[[130, 31], [132, 33], [135, 34], [139, 35], [141, 38], [141, 41], [139, 40], [136, 37], [132, 34]],
+		[[140, 42], [143, 44], [145, 43], [142, 41]],
+		// Taiwan & Philippines
+		[[120, 22], [122, 25], [121, 25], [120, 23]],
+		[[120, 18], [122, 18], [124, 13], [126, 7], [123, 7], [121, 13]],
+		// Sumatra, Java, Borneo, New Guinea
+		[[95, 5], [99, 2], [105, -5], [103, -6], [98, 0]],
+		[[106, -6], [114, -8], [113, -8.5], [105, -7]],
+		[[109, 2], [115, 6], [119, 4], [117, -3], [111, -3]],
+		[[131, -1], [141, -3], [150, -10], [146, -9], [138, -7], [133, -4]],
+		// Africa (Gibraltar, Horn, Gulf of Guinea, Cape)
 		[
-			[130, 31], [134, 34], [139, 35], [141, 40], [144, 44], [140, 42], [136, 37], [131, 33]
+			[-17, 15], [-16, 21], [-12, 28], [-6, 35], [3, 37], [11, 37], [11, 33], [18, 31],
+			[25, 32], [32, 31], [34, 27], [38, 20], [43, 12], [51, 12], [49, 6], [42, 0],
+			[40, -7], [40, -15], [35, -24], [30, -31], [24, -34], [18, -34], [15, -26],
+			[12, -16], [12, -6], [9, 2], [4, 5], [-4, 5], [-10, 6], [-15, 11]
 		],
-		// Africa
+		// Madagascar
+		[[44, -25], [47, -25], [50, -14], [49, -12], [46, -16], [43, -21]],
+		// Australia & Tasmania
 		[
-			[-17, 15], [-10, 32], [10, 37], [25, 32], [33, 31], [42, 12], [51, 11],
-			[44, 2], [40, -10], [35, -24], [26, -34], [18, -34], [14, -22], [11, -6],
-			[4, 5], [-8, 5], [-16, 11]
+			[114, -22], [119, -20], [124, -15], [130, -12], [136, -12], [137, -15], [141, -17],
+			[142, -11], [145, -15], [150, -22], [153, -27], [150, -37], [144, -38], [138, -35],
+			[132, -32], [124, -34], [115, -34], [114, -27]
 		],
-		// Australia
-		[
-			[114, -22], [124, -15], [136, -12], [145, -15], [153, -26], [150, -37],
-			[138, -35], [124, -33], [115, -34], [113, -26]
-		],
+		[[145, -41], [148, -41], [147, -43], [145, -43]],
+		// New Zealand
+		[[173, -35], [178, -38], [175, -41], [173, -39]],
+		[[167, -46], [171, -44], [174, -41], [170, -43], [166, -45]],
 		// Antarctica
 		[
-			[-180, -72], [-120, -74], [-60, -68], [0, -70], [60, -69], [120, -68], [180, -72],
-			[180, -86], [-180, -86]
+			[-180, -72], [-150, -75], [-120, -74], [-90, -72], [-62, -65], [-55, -72],
+			[-30, -75], [0, -70], [30, -69], [60, -68], [90, -66], [120, -67], [150, -69],
+			[180, -72], [180, -88], [-180, -88]
 		]
 	];
 
-	// Convert continental outlines to radians once
+	// Major mountain / tectonic ridges [lonDeg, latDeg] for subtle inland geographic relief
+	const RIDGES_DEG: Array<Array<[number, number]>> = [
+		// Rockies
+		[[-132, 58], [-120, 50], [-112, 43], [-107, 36], [-102, 26]],
+		// Andes
+		[[-76, 5], [-77, -6], [-70, -18], [-69, -32], [-72, -46]],
+		// Himalayas & Tibetan Plateau
+		[[68, 36], [78, 33], [88, 28], [98, 28], [103, 33]],
+		// East African Rift
+		[[39, 9], [36, 0], [34, -10], [34, -18]],
+		// Alps & Ural
+		[[6, 46], [12, 47], [16, 47]],
+		[[60, 66], [59, 58], [58, 52]]
+	];
+
+	// Convert continental outlines & ridges to radians once
 	const CONTINENTS_RAD = CONTINENTS_DEG.map((poly) =>
 		poly.map(([lon, lat]) => [lon * DEG2RAD, lat * DEG2RAD] as [number, number])
+	);
+	const RIDGES_RAD = RIDGES_DEG.map((line) =>
+		line.map(([lon, lat]) => [lon * DEG2RAD, lat * DEG2RAD] as [number, number])
 	);
 
 	// Floating pink-red/white soul dots drifting across the crimson LCL ocean (matching EoE reference)
@@ -501,14 +557,20 @@
 						if (env < 0.03) continue;
 
 						const { nx, ny, nz } = projectSphere(c.lat, c.lon + rotAngle);
+						const radialLen = Math.hypot(nx, ny);
+						// Exclude crosses within 30 degrees of the planet center (sin(30°) = 0.5) on the front face
+						// and smoothly fade them out between 38° (0.62) and 30° (0.50) to prevent radial spin artifacts
+						if (nz >= 0 && radialLen <= 0.5) continue;
+						const centerFade = nz >= 0 ? Math.max(0, Math.min(1, (radialLen - 0.5) / 0.14)) : 1;
+
 						const bx = CX + nx * R;
 						const by = CY + ny * R;
 						const angle = Math.atan2(nx, -ny) + c.tiltJitter;
-						const radialLen = Math.hypot(nx, ny);
 						const liveBoost = 0.85 + bandLevels[c.band] * 0.38;
-						const h = c.maxHeight * (0.28 + env * 0.72) * liveBoost * (0.58 + 0.5 * radialLen);
-						const w = c.width * (0.75 + env * 0.3);
-						const alpha = Math.min(1, env * (0.85 + bandLevels[c.band] * 0.25));
+						const h = c.maxHeight * (0.28 + env * 0.72) * liveBoost * (0.62 + 0.46 * radialLen);
+						const w = c.width * (0.72 + env * 0.28);
+						const alpha = Math.min(1, env * centerFade * (0.85 + bandLevels[c.band] * 0.25));
+						if (alpha < 0.03) continue;
 
 						const item: ProjectedCross = { bx, by, nz, angle, h, w, alpha };
 						if (nz < -0.05) {
@@ -581,34 +643,76 @@
 						ctx.restore();
 					}
 
-					// Real Earth Continents submerged & stained beneath the crimson LCL sea
-					ctx.fillStyle = 'rgba(66, 8, 10, 0.72)';
-					ctx.strokeStyle = 'rgba(255, 126, 48, 0.38)';
-					ctx.lineWidth = 0.75;
+					// Real Earth Continents submerged & stained beneath the crimson LCL sea (clean horizon-clipped)
 					for (let ci = 0; ci < CONTINENTS_RAD.length; ci++) {
 						const poly = CONTINENTS_RAD[ci];
+						const proj = poly.map(([lon, lat]) => projectSphere(lat, lon + rotAngle));
 						let visiblePts = 0;
-						const pts: Array<[number, number]> = [];
-						for (let pi = 0; pi < poly.length; pi++) {
-							const [lon, lat] = poly[pi];
-							const { nx, ny, nz } = projectSphere(lat, lon + rotAngle);
-							if (nz > -0.15) visiblePts++;
-							// Clamp back-facing vertices gently onto the planetary limb so polygons never invert
-							if (nz >= 0) {
-								pts.push([CX + nx * R, CY + ny * R]);
-							} else {
-								const len = Math.max(0.001, Math.hypot(nx, ny));
-								pts.push([CX + (nx / len) * R, CY + (ny / len) * R]);
+						for (let pi = 0; pi < proj.length; pi++) {
+							if (proj[pi].nz > 0) visiblePts++;
+						}
+						if (visiblePts < 2) continue;
+
+						// Clip polygon cleanly against the nz = 0 planetary horizon to eliminate rim chords
+						const clipped: Array<[number, number]> = [];
+						for (let pi = 0; pi < proj.length; pi++) {
+							const a = proj[pi];
+							const b = proj[(pi + 1) % proj.length];
+							const aIn = a.nz >= 0;
+							const bIn = b.nz >= 0;
+							if (aIn) {
+								clipped.push([CX + a.nx * R, CY + a.ny * R]);
+							}
+							if (aIn !== bIn) {
+								const t = a.nz / (a.nz - b.nz);
+								const ix = a.nx + (b.nx - a.nx) * t;
+								const iy = a.ny + (b.ny - a.ny) * t;
+								const ilen = Math.max(0.001, Math.hypot(ix, iy));
+								clipped.push([CX + (ix / ilen) * R, CY + (iy / ilen) * R]);
 							}
 						}
-						if (visiblePts < 3) continue;
+						if (clipped.length < 3) continue;
+
 						ctx.beginPath();
-						ctx.moveTo(pts[0][0], pts[0][1]);
-						for (let pi = 1; pi < pts.length; pi++) {
-							ctx.lineTo(pts[pi][0], pts[pi][1]);
+						ctx.moveTo(clipped[0][0], clipped[0][1]);
+						for (let pi = 1; pi < clipped.length; pi++) {
+							ctx.lineTo(clipped[pi][0], clipped[pi][1]);
 						}
 						ctx.closePath();
+						ctx.fillStyle = 'rgba(58, 7, 10, 0.76)';
 						ctx.fill();
+						// Soft glowing amber-red coastal shelf + crisp shoreline
+						ctx.strokeStyle = 'rgba(255, 118, 40, 0.24)';
+						ctx.lineWidth = 2.0;
+						ctx.stroke();
+						ctx.strokeStyle = 'rgba(255, 162, 76, 0.56)';
+						ctx.lineWidth = 0.7;
+						ctx.stroke();
+					}
+
+					// Inland mountain / tectonic relief ridges
+					ctx.strokeStyle = 'rgba(255, 146, 64, 0.22)';
+					ctx.lineWidth = 0.9;
+					for (let ri = 0; ri < RIDGES_RAD.length; ri++) {
+						const ridge = RIDGES_RAD[ri];
+						ctx.beginPath();
+						let started = false;
+						for (let pi = 0; pi < ridge.length; pi++) {
+							const [lon, lat] = ridge[pi];
+							const { nx, ny, nz } = projectSphere(lat, lon + rotAngle);
+							if (nz > 0.05) {
+								const rx = CX + nx * R;
+								const ry = CY + ny * R;
+								if (!started) {
+									ctx.moveTo(rx, ry);
+									started = true;
+								} else {
+									ctx.lineTo(rx, ry);
+								}
+							} else {
+								started = false;
+							}
+						}
 						ctx.stroke();
 					}
 
@@ -628,7 +732,7 @@
 						ctx.fill();
 					}
 
-					// Subtle rotating latitude/longitude tactical lines
+					// Subtle rotating latitude parallels + longitude meridians
 					ctx.strokeStyle = `rgba(255, 168, 72, ${(0.08 + smoothEnergy * 0.06).toFixed(3)})`;
 					ctx.lineWidth = 0.55;
 					for (let m = 0; m < 6; m++) {
@@ -637,6 +741,28 @@
 						let started = false;
 						for (let s = -16; s <= 16; s++) {
 							const lat = (s / 16) * (Math.PI * 0.48);
+							const { nx, ny, nz } = projectSphere(lat, lon);
+							if (nz >= 0) {
+								const x = CX + nx * R;
+								const y = CY + ny * R;
+								if (!started) {
+									ctx.moveTo(x, y);
+									started = true;
+								} else {
+									ctx.lineTo(x, y);
+								}
+							} else {
+								started = false;
+							}
+						}
+						ctx.stroke();
+					}
+					for (const latDeg of [-60, -30, 0, 30, 60]) {
+						const lat = latDeg * DEG2RAD;
+						ctx.beginPath();
+						let started = false;
+						for (let s = 0; s <= 36; s++) {
+							const lon = (s / 36) * Math.PI * 2;
 							const { nx, ny, nz } = projectSphere(lat, lon);
 							if (nz >= 0) {
 								const x = CX + nx * R;
