@@ -103,7 +103,7 @@
 	const uiColor = $derived(isAlertRed ? '#ff311c' : '#ff7b1c');
 	const uiStroke = $derived(isAlertRed ? '#ff2a18' : '#ff7014');
 
-	// Ireul / MAGI-style stepped orthogonal memory-block invasion originating at the L.C.L. PURITY '%' sign (411, 31)
+	// Ireul / MAGI BALTHASAR-2 variable-sized BSP memory-block invasion originating at the '%' sign (411, 31)
 	interface VirusCell {
 		x: number;
 		y: number;
@@ -113,60 +113,75 @@
 		hasBar: boolean;
 	}
 
-	const VIRUS_CELLS: VirusCell[] = (() => {
-		const COLS = 24;
-		const ROWS = 16;
-		const cw = W / COLS;
-		const ch = H / ROWS;
+	function buildVirusBlocks(): VirusCell[] {
 		const ox = 411; // exact '%' sign of L.C.L. PURITY
 		const oy = 31;
-		const hash = (a: number, b: number) => {
-			const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453123;
-			return v - Math.floor(v);
-		};
+		const leaves: Array<{ x: number; y: number; w: number; h: number }> = [];
 
-		const raw: Array<{ x: number; y: number; w: number; h: number; score: number; hasBar: boolean }> =
-			[];
-		let minS = Infinity;
-		let maxS = -Infinity;
+		function split(x: number, y: number, w: number, h: number, depth: number) {
+			const area = w * h;
+			const containsOrigin = ox >= x && ox <= x + w && oy >= y && oy <= y + h;
+			// Subdivide finer around the '%' origin so the infection starts tight on '%'
+			const minArea = containsOrigin ? 180 : 320;
+			const stopChance = containsOrigin ? 0.08 : depth >= 5 ? 0.34 : 0.14;
 
-		for (let r = 0; r < ROWS; r++) {
-			const rowLead = hash(r, 9.13) * 0.16;
-			for (let c = 0; c < COLS; c++) {
-				const x = c * cw;
-				const y = r * ch;
-				const cx = x + cw * 0.5;
-				const cy = y + ch * 0.5;
-				const dx = (cx - ox) / W;
-				const dy = (cy - oy) / H;
-				const dist = Math.hypot(dx * 0.92, dy * 1.06);
-				const jitter = hash(c, r) * 0.065;
-				// Guarantee the '%' cell itself is always first (score 0)
-				const isOrigin = Math.abs(cx - ox) < cw * 0.7 && Math.abs(cy - oy) < ch * 0.7;
-				const score = isOrigin ? 0 : dist + rowLead + jitter;
-				if (score < minS) minS = score;
-				if (score > maxS) maxS = score;
-				raw.push({
-					x: x - 0.3,
-					y: y - 0.3,
-					w: cw + 0.6,
-					h: ch + 0.6,
-					score,
-					hasBar: hash(c + 17, r + 31) > 0.55
-				});
+			if (
+				depth >= 8 ||
+				area < minArea ||
+				(w < 16 && h < 14) ||
+				(depth >= 4 && Math.random() < stopChance)
+			) {
+				leaves.push({ x, y, w, h });
+				return;
+			}
+
+			// Choose split axis: mostly split the longer side, with ~24% chance of irregular slivers
+			let splitVert = w > h * 1.18 ? Math.random() < 0.78 : h > w * 1.18 ? Math.random() < 0.22 : Math.random() < 0.5;
+			if (w < 20) splitVert = false;
+			if (h < 14) splitVert = true;
+
+			const ratio = 0.27 + Math.random() * 0.46;
+			if (splitVert) {
+				const w1 = w * ratio;
+				split(x, y, w1, h, depth + 1);
+				split(x + w1, y, w - w1, h, depth + 1);
+			} else {
+				const h1 = h * ratio;
+				split(x, y, w, h1, depth + 1);
+				split(x, y + h1, w, h - h1, depth + 1);
 			}
 		}
 
+		split(0, 0, W, H, 0);
+
+		let minS = Infinity;
+		let maxS = -Infinity;
+		const scored = leaves.map((leaf) => {
+			const cx = leaf.x + leaf.w * 0.5;
+			const cy = leaf.y + leaf.h * 0.5;
+			const isOrigin = ox >= leaf.x && ox <= leaf.x + leaf.w && oy >= leaf.y && oy <= leaf.y + leaf.h;
+			const dx = (cx - ox) / W;
+			const dy = (cy - oy) / H;
+			const dist = Math.hypot(dx * 0.9, dy * 1.08);
+			const jitter = Math.random() * 0.14;
+			const score = isOrigin ? 0 : dist + jitter;
+			if (score < minS) minS = score;
+			if (score > maxS) maxS = score;
+			return { ...leaf, score, hasBar: Math.random() > 0.52 };
+		});
+
 		const span = Math.max(0.0001, maxS - minS);
-		return raw.map((cell) => ({
-			x: cell.x,
-			y: cell.y,
-			w: cell.w,
-			h: cell.h,
+		return scored.map((cell) => ({
+			x: cell.x - 0.35,
+			y: cell.y - 0.35,
+			w: cell.w + 0.7,
+			h: cell.h + 0.7,
 			threshold: ((cell.score - minS) / span) * 0.96,
 			hasBar: cell.hasBar
 		}));
-	})();
+	}
+
+	let virusCells = $state<VirusCell[]>(buildVirusBlocks());
 
 	let audioEl: HTMLAudioElement | null = null;
 	let audioCtx: AudioContext | null = null;
@@ -259,7 +274,7 @@
 
 				// 3 frequency bands: Subject 00 (<=500 Hz), Subject 01 (500-2000 Hz), Subject 02 (2000-4000 Hz)
 				const bands: Array<[number, number, number]> = [
-					[1, Math.min(n, b500), 0.9],
+					[1, Math.min(n, b500), 1.05],
 					[Math.min(n - 1, b500), Math.min(n, b2000), 1.2],
 					[Math.min(n - 1, b2000), Math.min(n, b4000), 1.4]
 				];
@@ -368,6 +383,10 @@
 			const targetInf =
 				purityVal <= 98 ? Math.max(0.015, Math.min(1, 98 - purityVal)) : 0;
 			const prevInf = infectionVal;
+			if (prevInf === 0 && targetInf > 0) {
+				// Generate a fresh random BSP memory-block partition for each new Pattern Blue invasion
+				virusCells = buildVirusBlocks();
+			}
 			infectionVal += (targetInf - infectionVal) * Math.min(1, dt * 7);
 			if (infectionVal < 0.002) infectionVal = 0;
 
@@ -469,7 +488,7 @@
 						{#if infection >= 0.99}
 							<rect x="0" y="0" width={W} height={H} />
 						{:else}
-							{#each VIRUS_CELLS as cell}
+							{#each virusCells as cell}
 								{#if infection >= cell.threshold}
 									<rect x={cell.x} y={cell.y} width={cell.w} height={cell.h} />
 								{/if}
@@ -578,27 +597,27 @@
 				<!-- Stepped Ireul/BALTHASAR-2 memory-block corruption frontier while actively invading -->
 				{#if infection < 0.99}
 					<g pointer-events="none">
-						{#each VIRUS_CELLS as cell}
+						{#each virusCells as cell}
 							{@const delta = infection - cell.threshold}
-							{#if delta >= 0 && delta < 0.075}
+							{#if delta >= 0 && delta < 0.09}
 								<rect
 									x={cell.x + 0.5}
 									y={cell.y + 0.5}
-									width={cell.w - 1}
-									height={cell.h - 1}
-									fill="rgba(56, 214, 255, 0.16)"
+									width={Math.max(1, cell.w - 1)}
+									height={Math.max(1, cell.h - 1)}
+									fill="rgba(56, 214, 255, 0.18)"
 									stroke="#38d6ff"
-									stroke-width="0.7"
-									opacity={(1 - delta / 0.075).toFixed(2)}
+									stroke-width="0.75"
+									opacity={(1 - delta / 0.09).toFixed(2)}
 								/>
-								{#if cell.hasBar}
+								{#if cell.hasBar && cell.h > 8}
 									<rect
 										x={cell.x + 1}
 										y={cell.y + cell.h * 0.35}
 										width={cell.w * 0.72}
-										height="2.2"
+										height={Math.min(3.2, cell.h * 0.2)}
 										fill="#000000"
-										opacity={((1 - delta / 0.075) * 0.85).toFixed(2)}
+										opacity={((1 - delta / 0.09) * 0.85).toFixed(2)}
 									/>
 								{/if}
 							{/if}
