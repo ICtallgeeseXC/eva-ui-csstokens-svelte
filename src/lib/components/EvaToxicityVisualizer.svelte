@@ -1,0 +1,529 @@
+<svelte:options customElement={{ tag: 'eva-toxicity-visualizer', shadow: 'none' }} />
+
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import EvaTransportButton from './EvaTransportButton.svelte';
+
+	interface Props {
+		audioSrc?: string;
+		showControls?: boolean;
+		externalAnalyser?: AnalyserNode | null;
+		externalPlaying?: boolean;
+		externalTrackLabel?: string;
+	}
+
+	let {
+		audioSrc = '/audio/nerv-pulse.mp3',
+		showControls = true,
+		externalAnalyser = null,
+		externalPlaying = false,
+		externalTrackLabel = ''
+	}: Props = $props();
+
+	const W = 460;
+	const H = 236;
+
+	// Bar track geometry matching the iconic NERV "MENTAL TOXICITY LEVEL" CRT display
+	const BAR_X = 76;
+	const SEG_COUNT = 34;
+	const SEG_STEP = 11.0;
+	const SEG_W = 7.4;
+	const SEG_H = 37;
+	const CAUTION_START_IDX = 23; // +0 tick
+	const CAUTION_END_IDX = 28; // +10.0 tick
+	const DANGER_START_IDX = 31; // +16.0 tick
+
+	const TICK_MINUS100_X = BAR_X;
+	const TICK_ZERO_X = BAR_X + CAUTION_START_IDX * SEG_STEP;
+	const TICK_PLUS10_X = BAR_X + CAUTION_END_IDX * SEG_STEP;
+	const TICK_PLUS16_X = BAR_X + DANGER_START_IDX * SEG_STEP;
+
+	const SUBJECTS = [
+		{ num: '00', sub: 'FIRST .C', yTop: 58 },
+		{ num: '01', sub: 'THIRD .C', yTop: 116 },
+		{ num: '02', sub: 'SECOND .C', yTop: 174 }
+	] as const;
+
+	// Exact 34-segment seafoam-green -> steel-teal -> sky-blue -> cobalt -> deep-indigo -> violet -> magenta gradient
+	function segmentColor(idx: number): string {
+		const t = idx / (SEG_COUNT - 1);
+		const stops: Array<[number, number, number, number]> = [
+			[0.0, 94, 158, 126], // -100.0: muted seafoam / sage green
+			[0.2, 86, 150, 148], // muted teal
+			[0.38, 72, 134, 184], // steel sky blue
+			[0.54, 42, 92, 206], // cobalt blue
+			[0.68, 18, 42, 178], // deep royal blue (+0)
+			[0.8, 30, 18, 140], // deep indigo (CAUTION)
+			[0.91, 68, 14, 126], // dark violet (+10.0)
+			[1.0, 118, 14, 108] // deep magenta-violet (DANGER)
+		];
+		for (let i = 0; i < stops.length - 1; i++) {
+			const [t0, r0, g0, b0] = stops[i];
+			const [t1, r1, g1, b1] = stops[i + 1];
+			if (t <= t1 || i === stops.length - 2) {
+				const u = Math.max(0, Math.min(1, (t - t0) / Math.max(0.0001, t1 - t0)));
+				const r = Math.round(r0 + (r1 - r0) * u);
+				const g = Math.round(g0 + (g1 - g0) * u);
+				const b = Math.round(b0 + (b1 - b0) * u);
+				return `rgb(${r}, ${g}, ${b})`;
+			}
+		}
+		return 'rgb(118, 14, 108)';
+	}
+
+	const SEG_COLORS = Array.from({ length: SEG_COUNT }, (_, i) => segmentColor(i));
+
+	let isPlaying = $state(false);
+	let trackLabel = $state('NERV-PULSE.MP3');
+	const isLive = $derived(isPlaying || (externalPlaying && !!externalAnalyser));
+	const activeTrack = $derived(
+		!isPlaying && externalPlaying && externalTrackLabel ? externalTrackLabel : trackLabel
+	);
+
+	// Reactive per-subject levels (0..SEG_COUNT), peak-hold indices, and telemetry readouts
+	let litCounts = $state<number[]>([0, 0, 0]);
+	let peakIndices = $state<number[]>([-1, -1, -1]);
+	let elapsedMin = $state(120);
+	let purityStr = $state('99.9999989%');
+
+	let audioEl: HTMLAudioElement | null = null;
+	let audioCtx: AudioContext | null = null;
+	let analyser: AnalyserNode | null = null;
+	let sourceNode: MediaElementAudioSourceNode | null = null;
+	let freqBuf: Uint8Array<ArrayBuffer> | null = null;
+	let rafId = 0;
+	let objectUrl: string | null = null;
+
+	function ensureAudio() {
+		if (typeof window === 'undefined') return;
+		if (!audioEl) {
+			audioEl = new Audio();
+			audioEl.crossOrigin = 'anonymous';
+			audioEl.loop = true;
+			audioEl.src = audioSrc;
+			audioEl.addEventListener('ended', () => (isPlaying = false));
+		}
+		if (!audioCtx) {
+			const Ctor =
+				window.AudioContext ||
+				(window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+			audioCtx = new Ctor();
+			analyser = audioCtx.createAnalyser();
+			analyser.fftSize = 2048;
+			analyser.smoothingTimeConstant = 0.72;
+			sourceNode = audioCtx.createMediaElementSource(audioEl);
+			sourceNode.connect(analyser);
+			analyser.connect(audioCtx.destination);
+			freqBuf = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
+		}
+	}
+
+	async function togglePlay() {
+		ensureAudio();
+		if (!audioEl || !audioCtx) return;
+		if (audioCtx.state === 'suspended') await audioCtx.resume();
+		if (isPlaying) {
+			audioEl.pause();
+			isPlaying = false;
+		} else {
+			await audioEl.play();
+			isPlaying = true;
+		}
+	}
+
+	function handleFile(e: Event) {
+		const input = e.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		if (!file) return;
+		ensureAudio();
+		if (!audioEl) return;
+		if (objectUrl) URL.revokeObjectURL(objectUrl);
+		objectUrl = URL.createObjectURL(file);
+		audioEl.src = objectUrl;
+		trackLabel = file.name.toUpperCase();
+		if (audioCtx?.state === 'suspended') audioCtx.resume();
+		audioEl.play().then(() => (isPlaying = true));
+	}
+
+	onMount(() => {
+		let prev = performance.now();
+		const smooth = [0, 0, 0];
+		const peaks = [0, 0, 0];
+		const peakHold = [0, 0, 0];
+		let liveSeconds = 0;
+
+		const tick = (now: number) => {
+			const dt = Math.min(0.05, Math.max(0.004, (now - prev) / 1000));
+			prev = now;
+
+			const activeNode = isPlaying ? analyser : externalPlaying ? externalAnalyser : null;
+
+			if (activeNode) {
+				if (!freqBuf || freqBuf.length !== activeNode.frequencyBinCount) {
+					freqBuf = new Uint8Array(new ArrayBuffer(activeNode.frequencyBinCount));
+				}
+				activeNode.getByteFrequencyData(freqBuf);
+				const n = freqBuf.length;
+
+				// 3 distinct spectral bands mapped to Subjects 00 (Bass), 01 (Mid/Main), 02 (High-Mid/Treble)
+				const bands: Array<[number, number, number]> = [
+					[1, Math.min(n, 18), 1.08], // Subject 00 (FIRST .C): Sub-bass & bass
+					[14, Math.min(n, 68), 1.24], // Subject 01 (THIRD .C): Core mid / vocal / highest drive
+					[56, Math.min(n, 190), 1.32] // Subject 02 (SECOND .C): Upper-mid & presence transients
+				];
+
+				let maxEnergy = 0;
+				for (let b = 0; b < 3; b++) {
+					const [lo, hi, gain] = bands[b];
+					let sum = 0;
+					let pk = 0;
+					for (let i = lo; i < hi; i++) {
+						const v = freqBuf[i] ?? 0;
+						sum += v;
+						if (v > pk) pk = v;
+					}
+					const avg = sum / Math.max(1, hi - lo) / 255;
+					const combined = (avg * 0.52 + (pk / 255) * 0.48) * gain;
+					const gated = combined <= 0.055 ? 0 : (combined - 0.055) / 0.945;
+					const target = gated === 0 ? 0 : Math.min(1, Math.pow(gated, 0.88));
+					if (target > maxEnergy) maxEnergy = target;
+
+					const rate = target > smooth[b] ? 24 : 8.5;
+					smooth[b] += (target - smooth[b]) * Math.min(1, dt * rate);
+
+					if (smooth[b] >= peaks[b]) {
+						peaks[b] = smooth[b];
+						peakHold[b] = 0.28;
+					} else if (peakHold[b] > 0) {
+						peakHold[b] -= dt;
+					} else {
+						peaks[b] = Math.max(smooth[b], peaks[b] - dt * 0.65);
+					}
+				}
+
+				liveSeconds += dt;
+				elapsedMin = 120 + Math.floor(liveSeconds / 60);
+
+				// Subtle L.C.L. purity micro-fluctuation under high toxicity load
+				const drop = Math.round(maxEnergy * maxEnergy * 420);
+				const frac = Math.max(9990000, 9999989 - drop);
+				purityStr = `99.${String(frac).padStart(7, '0')}%`;
+			} else {
+				for (let b = 0; b < 3; b++) {
+					smooth[b] *= Math.max(0, 1 - dt * 9);
+					if (smooth[b] < 0.005) smooth[b] = 0;
+					peaks[b] *= Math.max(0, 1 - dt * 6);
+					if (peaks[b] < 0.005) peaks[b] = 0;
+				}
+				purityStr = '99.9999989%';
+			}
+
+			const nextLit = [
+				Math.round(smooth[0] * SEG_COUNT),
+				Math.round(smooth[1] * SEG_COUNT),
+				Math.round(smooth[2] * SEG_COUNT)
+			];
+			const nextPeak = [
+				peaks[0] > 0.03 ? Math.min(SEG_COUNT - 1, Math.round(peaks[0] * SEG_COUNT) - 1) : -1,
+				peaks[1] > 0.03 ? Math.min(SEG_COUNT - 1, Math.round(peaks[1] * SEG_COUNT) - 1) : -1,
+				peaks[2] > 0.03 ? Math.min(SEG_COUNT - 1, Math.round(peaks[2] * SEG_COUNT) - 1) : -1
+			];
+
+			if (
+				nextLit[0] !== litCounts[0] ||
+				nextLit[1] !== litCounts[1] ||
+				nextLit[2] !== litCounts[2]
+			) {
+				litCounts = nextLit;
+			}
+			if (
+				nextPeak[0] !== peakIndices[0] ||
+				nextPeak[1] !== peakIndices[1] ||
+				nextPeak[2] !== peakIndices[2]
+			) {
+				peakIndices = nextPeak;
+			}
+
+			rafId = requestAnimationFrame(tick);
+		};
+
+		rafId = requestAnimationFrame(tick);
+		return () => {
+			cancelAnimationFrame(rafId);
+			if (audioEl) {
+				audioEl.pause();
+				audioEl.src = '';
+			}
+			if (objectUrl) URL.revokeObjectURL(objectUrl);
+			if (audioCtx) audioCtx.close();
+		};
+	});
+</script>
+
+<div class="tx-wrap" class:is-live={isLive}>
+	<div class="tx-stage">
+		<svg
+			viewBox="0 0 {W} {H}"
+			class="tx-svg"
+			role="img"
+			aria-label="Mental Toxicity Level Audio Visualizer"
+		>
+			<defs>
+				<filter id="tx-red-glow" x="-15%" y="-25%" width="130%" height="150%">
+					<feGaussianBlur in="SourceGraphic" stdDeviation="1.35" result="blur" />
+					<feMerge>
+						<feMergeNode in="blur" />
+						<feMergeNode in="SourceGraphic" />
+					</feMerge>
+				</filter>
+				<filter id="tx-red-hot" x="-20%" y="-35%" width="140%" height="170%">
+					<feGaussianBlur in="SourceGraphic" stdDeviation="2.2" result="blur" />
+					<feMerge>
+						<feMergeNode in="blur" />
+						<feMergeNode in="SourceGraphic" />
+					</feMerge>
+				</filter>
+				<filter id="tx-bar-glow" x="-12%" y="-12%" width="124%" height="124%">
+					<feGaussianBlur in="SourceGraphic" stdDeviation="1.05" result="blur" />
+					<feMerge>
+						<feMergeNode in="blur" />
+						<feMergeNode in="SourceGraphic" />
+					</feMerge>
+				</filter>
+			</defs>
+
+			<rect x="0" y="0" width={W} height={H} fill="#000000" />
+
+			<!-- Top Header: MENTAL TOXICITY LEVEL + ELAPSED TIME / L.C.L. PURITY -->
+			<g filter="url(#tx-red-glow)" fill="#ff311c">
+				<text
+					x="18"
+					y="32"
+					class="tx-title"
+					textLength="202"
+					lengthAdjust="spacingAndGlyphs"
+				>
+					MENTAL TOXICITY LEVEL
+				</text>
+
+				<text x="230" y="21" class="tx-meta">ELAPSED TIME:</text>
+				<text x="342" y="21" class="tx-meta-val">{elapsedMin} min.</text>
+
+				<text x="230" y="34" class="tx-meta">L.C.L. PURITY</text>
+				<text x="334" y="34" class="tx-meta-val">: {purityStr}</text>
+
+				<!-- Full-width horizontal divider -->
+				<line x1="0" y1="42" x2={W} y2="42" stroke="#ff2a18" stroke-width="1.5" />
+
+				<!-- Scale axis labels directly above Row 00 ticks -->
+				<text x={TICK_MINUS100_X} y="54" text-anchor="middle" class="tx-axis">-100.0</text>
+				<text x={TICK_ZERO_X} y="54" text-anchor="middle" class="tx-axis">+0</text>
+				<text x={TICK_PLUS10_X} y="54" text-anchor="middle" class="tx-axis">+10.0</text>
+				<text x={TICK_PLUS16_X} y="54" text-anchor="middle" class="tx-axis">+16.0</text>
+			</g>
+
+			<!-- Three Subject Meter Rows (00 FIRST .C, 01 THIRD .C, 02 SECOND .C) -->
+			{#each SUBJECTS as subj, rIdx}
+				{@const lit = litCounts[rIdx]}
+				{@const peak = peakIndices[rIdx]}
+				{@const inCaution = lit > CAUTION_START_IDX}
+				{@const inDanger = lit > DANGER_START_IDX}
+				{@const tickY1 = subj.yTop + 1}
+				{@const tickY2 = subj.yTop + 9}
+				{@const barY = subj.yTop + 12}
+
+				<!-- Per-row mini scale ticks + CAUTION / DANGER markers -->
+				<g filter="url(#tx-red-glow)" fill="#ff311c" stroke="#ff2d1a">
+					<line x1={TICK_MINUS100_X} y1={tickY1} x2={TICK_MINUS100_X} y2={tickY2} stroke-width="1.8" />
+					<line x1={TICK_ZERO_X} y1={tickY1} x2={TICK_ZERO_X} y2={tickY2} stroke-width="1.8" />
+					<line x1={TICK_PLUS10_X} y1={tickY1} x2={TICK_PLUS10_X} y2={tickY2} stroke-width="1.8" />
+					<line x1={TICK_PLUS16_X} y1={tickY1} x2={TICK_PLUS16_X} y2={tickY2} stroke-width="1.8" />
+
+					<text
+						x={(TICK_ZERO_X + TICK_PLUS10_X) * 0.5}
+						y={subj.yTop + 8}
+						text-anchor="middle"
+						stroke="none"
+						class="tx-zone"
+						fill={inCaution ? '#ff6a2b' : '#ff311c'}
+						filter={inCaution ? 'url(#tx-red-hot)' : undefined}
+					>
+						CAUTION
+					</text>
+					<text
+						x={TICK_PLUS16_X + 3.5}
+						y={subj.yTop + 8}
+						text-anchor="start"
+						stroke="none"
+						class="tx-zone"
+						textLength="36"
+						lengthAdjust="spacingAndGlyphs"
+						fill={inDanger ? '#ff8438' : '#ff311c'}
+						filter={inDanger ? 'url(#tx-red-hot)' : undefined}
+					>
+						DANGER
+					</text>
+				</g>
+
+				<!-- Left Subject Designation Block -->
+				<g filter="url(#tx-red-glow)" fill="#ff311c">
+					<text x="38" y={subj.yTop + 17} text-anchor="middle" class="tx-subj-lbl">SUBJECT</text>
+					<text x="38" y={subj.yTop + 38} text-anchor="middle" class="tx-subj-num">{subj.num}</text>
+					<text x="38" y={subj.yTop + 49} text-anchor="middle" class="tx-subj-sub">{subj.sub}</text>
+				</g>
+
+				<!-- 34 Vertical Rounded-Pill Segments -->
+				<g filter="url(#tx-bar-glow)">
+					{#each SEG_COLORS as col, sIdx}
+						{@const sx = BAR_X + sIdx * SEG_STEP}
+						{@const isLit = sIdx < lit}
+						{@const isPeak = !isLit && sIdx === peak}
+						{#if isLit}
+							<rect
+								x={sx}
+								y={barY}
+								width={SEG_W}
+								height={SEG_H}
+								rx="1.6"
+								ry="1.6"
+								fill={col}
+							/>
+						{:else if isPeak}
+							<rect
+								x={sx}
+								y={barY}
+								width={SEG_W}
+								height={SEG_H}
+								rx="1.6"
+								ry="1.6"
+								fill={col}
+								opacity="0.34"
+							/>
+						{:else if !isLive}
+							<rect
+								x={sx}
+								y={barY}
+								width={SEG_W}
+								height={SEG_H}
+								rx="1.6"
+								ry="1.6"
+								fill={col}
+								opacity="0.14"
+							/>
+						{/if}
+					{/each}
+				</g>
+			{/each}
+		</svg>
+	</div>
+
+	{#if showControls}
+		<div class="tx-controls">
+			<EvaTransportButton playing={isPlaying} label="AUDIO" minWidth="96px" onToggle={togglePlay} />
+			<label class="eva-btn static-btn">
+				LOAD MP3
+				<input type="file" accept="audio/*" onchange={handleFile} hidden />
+			</label>
+			<span class="tx-track">{isLive ? `PLAYING: ${activeTrack}` : `READY: ${activeTrack}`}</span>
+		</div>
+	{/if}
+</div>
+
+<style>
+	.tx-wrap {
+		background: #000000;
+		border: 1.5px solid var(--eva-border-strong);
+		outline: 1px solid var(--eva-border);
+		outline-offset: 2px;
+		border-radius: 5px;
+		padding: 0.4rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.45rem;
+		min-width: 0;
+	}
+
+	.tx-wrap.is-live {
+		border-color: #ff311c;
+		outline-color: rgba(255, 49, 28, 0.5);
+		box-shadow: inset 0 0 18px rgba(255, 49, 28, 0.14);
+	}
+
+	.tx-stage {
+		position: relative;
+		width: 100%;
+		aspect-ratio: 460 / 236;
+		background: #000000;
+		overflow: hidden;
+	}
+
+	.tx-svg {
+		width: 100%;
+		height: 100%;
+		display: block;
+	}
+
+	.tx-title {
+		font-family: 'Archivo Narrow', 'Barlow Condensed', var(--eva-font-display), sans-serif;
+		font-size: 27px;
+		font-weight: 800;
+		letter-spacing: 0.2px;
+	}
+
+	.tx-meta,
+	.tx-meta-val {
+		font-family: var(--eva-font-num), 'IBM Plex Mono', monospace;
+		font-size: 10.2px;
+		font-weight: 700;
+		letter-spacing: 0.2px;
+	}
+
+	.tx-axis {
+		font-family: var(--eva-font-num), 'IBM Plex Mono', monospace;
+		font-size: 9px;
+		font-weight: 700;
+	}
+
+	.tx-zone {
+		font-family: 'Archivo Narrow', 'Barlow Condensed', var(--eva-font-display), sans-serif;
+		font-size: 8.6px;
+		font-weight: 800;
+		letter-spacing: 0.45px;
+	}
+
+	.tx-subj-lbl {
+		font-family: var(--eva-font-display), 'Archivo Narrow', sans-serif;
+		font-size: 7.8px;
+		font-weight: 800;
+		letter-spacing: 0.8px;
+	}
+
+	.tx-subj-num {
+		font-family: var(--eva-font-num), 'IBM Plex Mono', sans-serif;
+		font-size: 23px;
+		font-weight: 800;
+		letter-spacing: 0.6px;
+	}
+
+	.tx-subj-sub {
+		font-family: var(--eva-font-display), 'Archivo Narrow', sans-serif;
+		font-size: 7.8px;
+		font-weight: 800;
+		letter-spacing: 0.5px;
+	}
+
+	.tx-controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
+	}
+
+	.tx-track {
+		font-family: var(--eva-font-display);
+		font-size: 0.78rem;
+		font-weight: 700;
+		color: var(--eva-text-muted);
+		margin-left: auto;
+	}
+</style>

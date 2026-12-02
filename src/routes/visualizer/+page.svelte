@@ -16,7 +16,8 @@
 		EvaPhaseScope,
 		EvaRadarSweep,
 		EvaTerrainWave,
-		EvaTitleCard
+		EvaTitleCard,
+		EvaToxicityVisualizer
 	} from '$lib';
 
 	interface VizChannel {
@@ -36,7 +37,8 @@
 		{ idx: 6, code: 'SEQ_188:B', camCode: 'X06', title: 'PROTEIN WALL HEX MATRIX' },
 		{ idx: 7, code: 'MAGI_NET:B', camCode: 'X07', title: 'MAGI NETWORK CASCADE' },
 		{ idx: 8, code: 'TOPO_01:B', camCode: 'X08', title: 'GEOFRONT TERRAIN WAVE' },
-		{ idx: 9, code: 'MAGI_666:B', camCode: 'X09', title: 'TYPE-666 DEFENSE SCREEN' }
+		{ idx: 9, code: 'MAGI_666:B', camCode: 'X09', title: 'TYPE-666 DEFENSE SCREEN' },
+		{ idx: 10, code: 'LCL_TOX:R', camCode: 'X10', title: 'MENTAL TOXICITY LEVEL' }
 	];
 
 	let channels = $state<VizChannel[]>([...DEFAULT_CHANNELS]);
@@ -506,8 +508,15 @@
 							externalAnalyser={activeAnalyser}
 							externalTrackLabel={activeTrack}
 						/>
-					{:else}
+					{:else if currentChannel.idx === 9}
 						<EvaFirewallScreen
+							showControls={false}
+							externalPlaying={activePlaying}
+							externalAnalyser={activeAnalyser}
+							externalTrackLabel={activeTrack}
+						/>
+					{:else}
+						<EvaToxicityVisualizer
 							showControls={false}
 							externalPlaying={activePlaying}
 							externalAnalyser={activeAnalyser}
@@ -689,6 +698,7 @@
 	.viz-stage :global(.nc-wrap),
 	.viz-stage :global(.tw-wrap),
 	.viz-stage :global(.fw-wrap),
+	.viz-stage :global(.tx-wrap),
 	.viz-stage :global(.eva-pattern) {
 		width: 100%;
 		height: 100%;
@@ -706,6 +716,7 @@
 	.viz-stage :global(.pm-stage),
 	.viz-stage :global(.tw-stage),
 	.viz-stage :global(.fw-stage),
+	.viz-stage :global(.tx-stage),
 	.viz-stage :global(.eq-svg),
 	.viz-stage :global(.ps-canvas),
 	.viz-stage :global(.cv-svg),
