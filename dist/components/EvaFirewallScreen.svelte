@@ -133,11 +133,18 @@
 		ctx.fillText(topText, x + w * 0.5, y + h * 0.23, w - 6);
 
 		// Bottom readout
+		ctx.save();
+		if (isBigNum) {
+			ctx.shadowColor = accentHot ? 'rgba(255, 242, 117, 0.85)' : 'rgba(255, 148, 26, 0.85)';
+			ctx.shadowBlur = 7;
+			ctx.globalAlpha = 0.86;
+		}
 		ctx.fillStyle = accentHot ? '#fff275' : '#ff941a';
 		ctx.font = isBigNum
 			? '700 12px "IBM Plex Mono", monospace'
 			: '700 7.2px "Archivo Narrow", "Barlow Condensed", sans-serif';
 		ctx.fillText(bottomText, x + w * 0.5, y + h * 0.73, w - 6);
+		ctx.restore();
 	}
 
 	/** Draw one of the 3 120°-symmetric MAGI-01 parallelogram wings flush against the central equilateral triangle */
@@ -398,6 +405,10 @@
 						ctx.textAlign = 'center';
 						ctx.textBaseline = 'middle';
 
+						ctx.save();
+						ctx.globalCompositeOperation = 'lighter';
+						ctx.shadowBlur = 6 + lvl * 8;
+
 						for (let s = 0; s < charCount; s++) {
 							const a = rot + s * step;
 							if (Math.abs(Math.sin(a)) < 0.042 || Math.abs(Math.cos(a)) < 0.036) continue;
@@ -411,15 +422,19 @@
 							const yNorm = Math.max(0, Math.min(1, y / H));
 							const radialNorm = r / Math.max(1, OUTER_RINGS - 1);
 							const gradT = Math.min(1, yNorm * 0.42 + radialNorm * 0.28 + lvl * 0.55);
-							const alpha = Math.min(1, 0.54 + lvl * 0.46);
+							const holoShimmer = 0.86 + 0.14 * Math.sin(elapsedSec * 4.5 + s * 0.55 + r * 1.1);
+							const alpha = Math.min(0.76, (0.34 + lvl * 0.42) * holoShimmer);
 
 							ctx.save();
 							ctx.translate(x, y);
 							ctx.rotate(a + Math.PI / 2);
+							ctx.shadowColor = gyrColor(gradT, Math.min(0.95, 0.58 + lvl * 0.37));
 							ctx.fillStyle = gyrColor(gradT, alpha);
 							ctx.fillText(ch, 0, 0);
 							ctx.restore();
 						}
+
+						ctx.restore();
 
 						// Crisp concentric channel separator tracks following the same green -> yellow -> red gradient
 						const trackGrad = ctx.createLinearGradient(CX, 0, CX, H);
