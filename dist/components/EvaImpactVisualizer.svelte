@@ -162,9 +162,10 @@
 		[[60, 66], [59, 58], [58, 52]]
 	];
 
-	// Convert continental outlines & ridges to radians once (kept for texture baking)
-	const TEX_W = 512;
-	const TEX_H = 256;
+	// High-res equirectangular texture (1024x512, baked once) + 2x supersampled sphere LUT for razor-sharp coastlines
+	const TEX_W = 1024;
+	const TEX_H = 512;
+	const PLANET_SCALE = 2;
 
 	/** Bake the high-detail LCL-covered Earth equirectangular texture ONCE into an offscreen 512x256 canvas */
 	function bakeEarthTexture(): Uint8ClampedArray {
@@ -190,8 +191,8 @@
 		for (let i = 0; i < 40; i++) {
 			const x = prand(i * 6.1 + 3) * TEX_W;
 			const y = (0.08 + prand(i * 11.3 + 5) * 0.84) * TEX_H;
-			const rx = 18 + prand(i * 15.7) * 42;
-			const ry = 7 + prand(i * 17.9) * 18;
+			const rx = (18 + prand(i * 15.7) * 42) * 2;
+			const ry = (7 + prand(i * 17.9) * 18) * 2;
 			const hot = prand(i * 23.3) > 0.45;
 			for (const off of [-TEX_W, 0, TEX_W]) {
 				const sx = x + off;
@@ -217,7 +218,7 @@
 
 		// 3) Subtle NERV tactical latitude/longitude graticule
 		g.strokeStyle = 'rgba(255, 178, 76, 0.14)';
-		g.lineWidth = 0.7;
+		g.lineWidth = 1.2;
 		for (let lon = -180; lon <= 180; lon += 30) {
 			const x = lonToX(lon);
 			g.beginPath();
@@ -246,16 +247,16 @@
 			g.fillStyle = 'rgba(54, 6, 9, 0.82)';
 			g.fill();
 			g.strokeStyle = 'rgba(255, 118, 38, 0.34)';
-			g.lineWidth = 2.6;
+			g.lineWidth = 4.6;
 			g.stroke();
-			g.strokeStyle = 'rgba(255, 174, 86, 0.72)';
-			g.lineWidth = 0.9;
+			g.strokeStyle = 'rgba(255, 174, 86, 0.76)';
+			g.lineWidth = 1.6;
 			g.stroke();
 		}
 
 		// 5) Inland mountain / tectonic relief ridges
 		g.strokeStyle = 'rgba(255, 154, 72, 0.36)';
-		g.lineWidth = 1.25;
+		g.lineWidth = 2.2;
 		g.lineCap = 'round';
 		for (let ri = 0; ri < RIDGES_DEG.length; ri++) {
 			const ridge = RIDGES_DEG[ri];
@@ -270,9 +271,10 @@
 		return g.getImageData(0, 0, TEX_W, TEX_H).data;
 	}
 
-	/** Precompute exact 3D sphere lookup tables for zero-artifact, 60+ FPS rotation */
+	/** Precompute exact 3D sphere lookup tables at 2x resolution for crisp, zero-artifact, 60 FPS rotation */
 	function buildSphereLUT() {
-		const size = R * 2;
+		const rPx = R * PLANET_SCALE;
+		const size = rPx * 2;
 		const maxPix = size * size;
 		const dstOff = new Int32Array(maxPix);
 		const rowOff = new Int32Array(maxPix);
@@ -290,9 +292,9 @@
 		let count = 0;
 
 		for (let iy = 0; iy < size; iy++) {
-			const ny = (iy + 0.5 - R) / R;
+			const ny = (iy + 0.5 - rPx) / rPx;
 			for (let ix = 0; ix < size; ix++) {
-				const nx = (ix + 0.5 - R) / R;
+				const nx = (ix + 0.5 - rPx) / rPx;
 				const r2 = nx * nx + ny * ny;
 				if (r2 >= 1) continue;
 				const nz = Math.sqrt(1 - r2);
@@ -307,7 +309,7 @@
 
 				const dot = Math.max(0, nx * lx + ny * ly + nz * lz);
 				const fresnel = Math.pow(1 - nz, 3.0);
-				const edgeDist = (1 - Math.sqrt(r2)) * R;
+				const edgeDist = (1 - Math.sqrt(r2)) * rPx;
 
 				dstOff[count] = (iy * size + ix) * 4;
 				rowOff[count] = ty * TEX_W;
@@ -358,6 +360,8 @@
 		width: number;
 		energy: number;
 		tiltJitter: number;
+		crossRatio: number; // intersection height ratio along vertical shaft (0.64..0.85)
+		armRatio: number; // horizontal crossbar half-span ratio (0.15..0.30)
 		phase: number;
 	}
 
@@ -373,6 +377,8 @@
 		width: 2,
 		energy: 0,
 		tiltJitter: 0,
+		crossRatio: 0.77,
+		armRatio: 0.22,
 		phase: 0
 	}));
 
@@ -421,7 +427,7 @@
 		return { nx: x0, ny, nz };
 	}
 
-	/** Draw an iconic EoE sculptural solid glowing white-mint crucifix aligned radially on the globe */
+	/** Draw an iconic EoE sculptural solid glowing white-mint crucifix with sharp top & varied proportions */
 	function drawEvaCrucifix(
 		ctx: CanvasRenderingContext2D,
 		bx: number,
@@ -429,73 +435,69 @@
 		angle: number,
 		h: number,
 		w: number,
-		alpha: number
+		alpha: number,
+		crossRatio: number,
+		armRatio: number
 	) {
 		if (h < 4.5 || alpha < 0.03) return;
-		const crossY = -h * 0.77;
-		const armHalf = Math.max(3.2, h * 0.22);
-		const armThick = Math.max(0.9, w * 0.62);
-		const topHalfW = Math.max(0.65, w * 0.44);
-		const midHalfW = Math.max(0.85, w * 0.56);
-		const botHalfW = Math.max(0.45, w * 0.34);
+		const crossY = -h * crossRatio;
+		const armHalf = Math.max(3.0, h * armRatio);
+		const armThick = Math.max(0.85, w * 0.58);
+		const midHalfW = Math.max(0.8, w * 0.54);
+		const botHalfW = Math.max(0.42, w * 0.32);
 
 		ctx.save();
 		ctx.translate(bx, by);
 		ctx.rotate(angle);
 
-		// 1) Crisp emerald-mint outer halo silhouette (matches EoE white-mint glow without muddying)
-		const haloW = midHalfW * 2.35;
-		const haloArmT = armThick * 2.1;
+		// 1) Crisp emerald-mint outer halo silhouette with sharp apex
+		const haloW = midHalfW * 2.3;
+		const haloArmT = armThick * 2.05;
 		ctx.fillStyle = `rgba(94, 255, 146, ${(alpha * 0.34).toFixed(3)})`;
-		// Vertical halo bar
 		ctx.beginPath();
-		ctx.moveTo(-botHalfW * 2.1, 1);
+		ctx.moveTo(-botHalfW * 2.0, 1);
 		ctx.lineTo(-haloW, crossY);
-		ctx.lineTo(-topHalfW * 2.0, -(h + 2));
-		ctx.lineTo(topHalfW * 2.0, -(h + 2));
+		ctx.lineTo(0, -(h + 2.8));
 		ctx.lineTo(haloW, crossY);
-		ctx.lineTo(botHalfW * 2.1, 1);
-		ctx.closePath();
-		ctx.fill();
-		// Horizontal crossbar halo
-		ctx.beginPath();
-		ctx.moveTo(-(armHalf + 2.5), crossY);
-		ctx.lineTo(-armHalf * 0.35, crossY - haloArmT);
-		ctx.lineTo(armHalf * 0.35, crossY - haloArmT);
-		ctx.lineTo(armHalf + 2.5, crossY);
-		ctx.lineTo(armHalf * 0.35, crossY + haloArmT);
-		ctx.lineTo(-armHalf * 0.35, crossY + haloArmT);
+		ctx.lineTo(botHalfW * 2.0, 1);
 		ctx.closePath();
 		ctx.fill();
 
-		// 2) Solid luminous white-mint crucifix body (vertical shaft + head + horizontal crossbar)
+		ctx.beginPath();
+		ctx.moveTo(-(armHalf + 2.6), crossY);
+		ctx.lineTo(-armHalf * 0.3, crossY - haloArmT);
+		ctx.lineTo(armHalf * 0.3, crossY - haloArmT);
+		ctx.lineTo(armHalf + 2.6, crossY);
+		ctx.lineTo(armHalf * 0.3, crossY + haloArmT);
+		ctx.lineTo(-armHalf * 0.3, crossY + haloArmT);
+		ctx.closePath();
+		ctx.fill();
+
+		// 2) Solid luminous white-mint crucifix body with sharp pointed apex & arms
 		ctx.fillStyle = `rgba(232, 255, 240, ${(alpha * 0.96).toFixed(3)})`;
-		// Vertical tapered shaft + head above crossbar
 		ctx.beginPath();
 		ctx.moveTo(-botHalfW, 0);
 		ctx.lineTo(-midHalfW, crossY);
-		ctx.lineTo(-topHalfW, -h);
-		ctx.lineTo(topHalfW, -h);
+		ctx.lineTo(0, -h);
 		ctx.lineTo(midHalfW, crossY);
 		ctx.lineTo(botHalfW, 0);
 		ctx.closePath();
 		ctx.fill();
 
-		// Solid tapered horizontal crossbar
 		ctx.beginPath();
 		ctx.moveTo(-armHalf, crossY);
-		ctx.lineTo(-armHalf * 0.18, crossY - armThick);
-		ctx.lineTo(armHalf * 0.18, crossY - armThick);
+		ctx.lineTo(-armHalf * 0.16, crossY - armThick);
+		ctx.lineTo(armHalf * 0.16, crossY - armThick);
 		ctx.lineTo(armHalf, crossY);
-		ctx.lineTo(armHalf * 0.18, crossY + armThick);
-		ctx.lineTo(-armHalf * 0.18, crossY + armThick);
+		ctx.lineTo(armHalf * 0.16, crossY + armThick);
+		ctx.lineTo(-armHalf * 0.16, crossY + armThick);
 		ctx.closePath();
 		ctx.fill();
 
 		// 3) Bright white-hot intersection spark at the crossbar center
 		ctx.fillStyle = `rgba(255, 255, 255, ${(alpha * 0.95).toFixed(3)})`;
 		ctx.beginPath();
-		ctx.arc(0, crossY, Math.max(0.9, w * 0.65), 0, Math.PI * 2);
+		ctx.arc(0, crossY, Math.max(0.85, w * 0.6), 0, Math.PI * 2);
 		ctx.fill();
 
 		ctx.restore();
@@ -597,6 +599,8 @@
 			c.width = 1.2 + bassWeight * 1.15 + Math.random() * 0.55;
 			c.energy = level;
 			c.tiltJitter = (Math.random() - 0.5) * 0.08;
+			c.crossRatio = 0.64 + Math.random() * 0.21;
+			c.armRatio = 0.15 + Math.random() * 0.16;
 			c.phase = Math.random() * Math.PI * 2;
 		}
 
@@ -707,6 +711,8 @@
 						h: number;
 						w: number;
 						alpha: number;
+						crossRatio: number;
+						armRatio: number;
 					}
 					const backCrosses: ProjectedCross[] = [];
 					const frontCrosses: ProjectedCross[] = [];
@@ -736,7 +742,17 @@
 						const alpha = Math.min(1, env * centerFade * (0.85 + bandLevels[c.band] * 0.25));
 						if (alpha < 0.03) continue;
 
-						const item: ProjectedCross = { bx, by, nz, angle, h, w, alpha };
+						const item: ProjectedCross = {
+							bx,
+							by,
+							nz,
+							angle,
+							h,
+							w,
+							alpha,
+							crossRatio: c.crossRatio,
+							armRatio: c.armRatio
+						};
 						if (nz < -0.05) {
 							if (radialLen * R + h > R + 2) backCrosses.push(item);
 						} else {
@@ -750,20 +766,21 @@
 						ctx.globalCompositeOperation = 'lighter';
 						for (let i = 0; i < backCrosses.length; i++) {
 							const c = backCrosses[i];
-							drawEvaCrucifix(ctx, c.bx, c.by, c.angle, c.h, c.w, c.alpha * 0.85);
+							drawEvaCrucifix(ctx, c.bx, c.by, c.angle, c.h, c.w, c.alpha * 0.85, c.crossRatio, c.armRatio);
 						}
 						ctx.restore();
 					}
 
-					// 4) Revolving 3D LCL-covered Earth (fast precomputed spherical LUT blit — zero rim artifacts, 60+ FPS)
+					// 4) Revolving 3D LCL-covered Earth (2x supersampled precomputed LUT blit — razor-sharp, 60 FPS)
 					if (planetCtx && planetImg) {
 						const dst = planetImg.data;
 						const shift = (((Math.round((rotAngle / (Math.PI * 2)) * TEX_W)) % TEX_W) + TEX_W) % TEX_W;
+						const mask = TEX_W - 1;
 						const rimBoost = 0.85 + smoothEnergy * 0.45;
 						const { count, dstOff, rowOff, lon0, shade, rimR, rimG, rimB, alpha } = lut;
 
 						for (let k = 0; k < count; k++) {
-							const tx = (lon0[k] - shift) & 511;
+							const tx = (lon0[k] - shift) & mask;
 							const srcIdx = (rowOff[k] + tx) * 4;
 							const dIdx = dstOff[k];
 							const sh = shade[k];
@@ -777,6 +794,8 @@
 						}
 
 						planetCtx.putImageData(planetImg, 0, 0);
+						ctx.imageSmoothingEnabled = true;
+						ctx.imageSmoothingQuality = 'high';
 						ctx.drawImage(planetCanvas, CX - R, CY - R, R * 2, R * 2);
 					}
 
@@ -801,7 +820,7 @@
 						ctx.globalCompositeOperation = 'lighter';
 						for (let i = 0; i < frontCrosses.length; i++) {
 							const c = frontCrosses[i];
-							drawEvaCrucifix(ctx, c.bx, c.by, c.angle, c.h, c.w, c.alpha);
+							drawEvaCrucifix(ctx, c.bx, c.by, c.angle, c.h, c.w, c.alpha, c.crossRatio, c.armRatio);
 						}
 						ctx.restore();
 					}
