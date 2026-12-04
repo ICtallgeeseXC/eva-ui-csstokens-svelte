@@ -93,74 +93,74 @@
 	const DEG2RAD = Math.PI / 180;
 
 	const WINGS: ArticulatedWing[] = [
-		// Pair 1 (topmost, hugs Black Moon — Sub-Bass)
+		// Pair 1 (topmost, hugs Black Moon -> horizontal upper blade in Img 1 — Sub-Bass)
 		{
 			root: [3, -2],
-			lengths: [44, 42, 34],
-			lotus: [-78, 174, 4],
-			bug: [-58, 128, 72],
-			open: [-36, 22, 22],
+			lengths: [42, 40, 34],
+			lotus: [-84, 174, 4],
+			bug: [-60, 128, 72],
+			open: [-44, 34, 10],
 			width: 3.1,
 			bandStart: 0,
 			bandEnd: 3,
 			phase: 0.0
 		},
-		// Pair 2 (upper-mid — Bass)
+		// Pair 2 (upper-mid arching wing in Img 1 — Bass)
 		{
 			root: [4, -2],
-			lengths: [58, 54, 46],
-			lotus: [-64, 174, 4],
+			lengths: [58, 56, 48],
+			lotus: [-70, 174, 4],
 			bug: [-44, 122, 82],
-			open: [-22, 18, 22],
+			open: [-25, 24, 22],
 			width: 3.5,
 			bandStart: 3,
 			bandEnd: 7,
 			phase: 0.65
 		},
-		// Pair 3 (grand outer sweeping wing — Low-Mid)
+		// Pair 3 (grand sweeping outer wing in Img 1 — Low-Mid)
 		{
 			root: [5, -1],
-			lengths: [72, 68, 58],
-			lotus: [-49, 174, 4],
+			lengths: [72, 68, 60],
+			lotus: [-55, 174, 4],
 			bug: [-26, 114, 92],
-			open: [-10, 18, 26],
+			open: [-8, 22, 26],
 			width: 3.9,
 			bandStart: 7,
 			bandEnd: 12,
 			phase: 1.3
 		},
-		// Pair 4 (mid-lower sweeping wing — Mid / Vocals)
+		// Pair 4 (mid-lower sweeping blade in Img 1 — Mid / Vocals)
 		{
 			root: [5, 0],
-			lengths: [68, 62, 52],
-			lotus: [-35, 174, 4],
+			lengths: [58, 52, 44],
+			lotus: [-40, 174, 4],
 			bug: [-12, 108, 96],
-			open: [2, 18, 26],
-			width: 3.6,
+			open: [10, 22, 18],
+			width: 3.5,
 			bandStart: 12,
 			bandEnd: 18,
 			phase: 1.95
 		},
-		// Pair 5 (lower sweeping wing — Upper-Mid)
+		// Pair 5 (lower downward-sweeping blade in Img 1 — Upper-Mid)
 		{
 			root: [4, 1],
-			lengths: [58, 52, 44],
-			lotus: [-21, 174, 4],
+			lengths: [46, 42, 34],
+			lotus: [-25, 174, 4],
 			bug: [4, 104, 96],
-			open: [14, 16, 24],
-			width: 3.2,
+			open: [28, 18, 14],
+			width: 3.1,
 			bandStart: 18,
 			bandEnd: 24,
 			phase: 2.6
 		},
-		// Pair 6 (bottommost horizontal crescent petal in Img 10 -> inner bug leg -> lower sweep — Treble)
+		// Pair 6 (innermost steep downward V-blade in Img 1 -> compact horizontal bottom feather in Img 2 — Treble)
 		{
 			root: [4, 2],
-			lengths: [46, 42, 34],
-			lotus: [-6, 174, 4],
+			lengths: [36, 32, 26],
+			lotus: [-10, 174, 8],
 			bug: [20, 102, 92],
-			open: [26, 14, 22],
-			width: 2.9,
+			open: [48, 14, 8],
+			width: 2.8,
 			bandStart: 24,
 			bandEnd: 31,
 			phase: 3.25
@@ -201,7 +201,11 @@
 		const r1 = r0 + (b1 - tremor * 0.6) * DEG2RAD;
 		const r2 = r1 + b2 * DEG2RAD;
 
-		const [L1, L2, L3] = wing.lengths;
+		// Collapse into much smaller, tighter contained wings at no sound (Img 2: ~0.58x) -> full maxima at sound peak (Img 1: 1.0x)
+		const lenScale = 0.58 + 0.42 * Math.pow(c, 0.72);
+		const L1 = wing.lengths[0] * lenScale;
+		const L2 = wing.lengths[1] * lenScale;
+		const L3 = wing.lengths[2] * lenScale;
 		const p0: Pt = [wing.root[0], wing.root[1]];
 		const p1: Pt = [p0[0] + Math.cos(r0) * L1, p0[1] + Math.sin(r0) * L1];
 		const p2: Pt = [p1[0] + Math.cos(r1) * L2, p1[1] + Math.sin(r1) * L2];
@@ -1241,8 +1245,9 @@
 							const octLvl = bSum / (spec.bandEnd - spec.bandStart + 1);
 							const pts = evalWingSkeleton(spec, wingOpen[w], octLvl, tSec);
 							const wAlpha = Math.min(1, 0.66 + wingOpen[w] * 0.26 + octLvl * 0.25);
-							drawArticulatedWing(glowCtx, -1, pts, spec.width, wAlpha, octLvl, smoothTreble, tSec, spec.phase);
-							drawArticulatedWing(glowCtx, 1, pts, spec.width, wAlpha, octLvl, smoothTreble, tSec, spec.phase);
+							const wWidth = spec.width * (0.56 + wingOpen[w] * 0.44);
+							drawArticulatedWing(glowCtx, -1, pts, wWidth, wAlpha, octLvl, smoothTreble, tSec, spec.phase);
+							drawArticulatedWing(glowCtx, 1, pts, wWidth, wAlpha, octLvl, smoothTreble, tSec, spec.phase);
 						}
 
 						// Single fast half-res Gaussian bloom pass
