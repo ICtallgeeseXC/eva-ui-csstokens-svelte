@@ -25,8 +25,8 @@
 	const CX = W * 0.5;
 	const DOME_CY = H * 2.02;
 	const DOME_R = H * 1.62;
-	const MOON_Y = 20;
-	const MOON_R = 13;
+	const MOON_Y = 21;
+	const MOON_R = 13.5;
 	const WING_ROOT_Y = 44;
 
 	let canvasEl = $state<HTMLCanvasElement | null>(null);
@@ -42,6 +42,7 @@
 	let analyser: AnalyserNode | null = null;
 	let sourceNode: MediaElementAudioSourceNode | null = null;
 	let freqBuf: Uint8Array<ArrayBuffer> | null = null;
+	let timeBuf: Uint8Array<ArrayBuffer> | null = null;
 	let rafId = 0;
 	let objectUrl: string | null = null;
 
@@ -56,75 +57,96 @@
 		return inside > 0 ? DOME_CY - Math.sqrt(inside) : H;
 	}
 
+	// Distant deep-space starfield above the LCL planetary dome
+	const STARS = Array.from({ length: 68 }, (_, i) => {
+		const x = prand(i * 3.7 + 1) * W;
+		const maxY = Math.max(8, domeHorizonY(x) - 4);
+		return {
+			x,
+			y: 2 + prand(i * 7.1 + 2) * maxY,
+			r: 0.38 + prand(i * 11.3) * 0.72,
+			phase: prand(i * 17.9) * Math.PI * 2,
+			alpha: 0.16 + prand(i * 23.1) * 0.48
+		};
+	});
+
 	// Articulated 4-joint wing skeleton [P0, P1(shoulder), P2(elbow), P3(tip)] in local coords relative to (CX, WING_ROOT_Y)
-	// Defined at 3 exact End of Evangelion keyframes:
-	//   open  (1.0): Full sweeping articulated wings fanning edge-to-edge (Frames 1 & 2)
-	//   mid   (0.5): Sharp geometric origami jackknife folding in on itself at every joint (Frame 3)
-	//   lotus (0.0): Folded upward-fanning triangular crown petals hugging the Moon (Frame 4)
+	// 3 exact End of Evangelion keyframes:
+	//   open  (1.0): Full sweeping articulated wings fanning edge-to-edge
+	//   mid   (0.5): Sharp geometric origami jackknife folding in on itself at every joint
+	//   lotus (0.0): Folded upward-fanning triangular crown petals hugging the Black Moon
+	// Each of the 6 pairs is bound to its own logarithmic octave band (Sub-Bass -> Treble)
 	type Pt = [number, number];
 	interface ArticulatedWing {
 		open: [Pt, Pt, Pt, Pt];
 		mid: [Pt, Pt, Pt, Pt];
 		lotus: [Pt, Pt, Pt, Pt];
 		width: number;
-		band: number;
+		bandStart: number;
+		bandEnd: number;
 		phase: number;
 	}
 
 	const WINGS: ArticulatedWing[] = [
-		// Pair 1 (topmost, hugs Moon & arches high)
+		// Pair 1 (topmost, hugs Black Moon & arches high — Sub-Bass)
 		{
-			open: [[4, -2], [38, -28], [92, -32], [142, -16]],
+			open: [[4, -2], [38, -28], [94, -32], [146, -16]],
 			mid: [[3, -2], [22, -26], [62, -38], [52, -4]],
 			lotus: [[2, -2], [12, -24], [24, -40], [18, -12]],
-			width: 3.4,
-			band: 2,
+			width: 3.5,
+			bandStart: 0,
+			bandEnd: 3,
 			phase: 0.0
 		},
-		// Pair 2 (upper-mid sweeping wing)
+		// Pair 2 (upper-mid sweeping wing — Bass)
 		{
-			open: [[5, -1], [58, -22], [134, -18], [198, 6]],
+			open: [[5, -1], [58, -22], [136, -18], [202, 6]],
 			mid: [[4, -1], [48, -22], [108, -22], [74, 16]],
 			lotus: [[3, -1], [24, -22], [44, -34], [26, -6]],
-			width: 4.0,
-			band: 5,
-			phase: 0.6
+			width: 4.1,
+			bandStart: 3,
+			bandEnd: 7,
+			phase: 0.65
 		},
-		// Pair 3 (grand outer sweeping wing reaching frame edges)
+		// Pair 3 (grand outer sweeping wing reaching frame edges — Low-Mid)
 		{
-			open: [[6, 0], [74, -12], [166, 2], [234, 48]],
+			open: [[6, 0], [74, -12], [168, 2], [236, 48]],
 			mid: [[5, 0], [78, -12], [132, -8], [106, 34]],
 			lotus: [[4, 0], [38, -16], [68, -28], [40, -2]],
-			width: 4.4,
-			band: 9,
-			phase: 1.2
+			width: 4.5,
+			bandStart: 7,
+			bandEnd: 12,
+			phase: 1.3
 		},
-		// Pair 4 (mid-lower sweeping wing)
+		// Pair 4 (mid-lower sweeping wing — Mid / Vocals)
 		{
-			open: [[6, 1], [68, 0], [152, 18], [212, 64]],
+			open: [[6, 1], [68, 0], [154, 18], [216, 64]],
 			mid: [[5, 1], [74, 6], [126, 22], [78, 36]],
 			lotus: [[4, 1], [46, -10], [82, -18], [46, 4]],
 			width: 4.1,
-			band: 14,
-			phase: 1.8
+			bandStart: 12,
+			bandEnd: 18,
+			phase: 1.95
 		},
-		// Pair 5 (lower sweeping wing)
+		// Pair 5 (lower sweeping wing — Upper-Mid)
 		{
-			open: [[5, 2], [56, 12], [122, 32], [174, 68]],
+			open: [[5, 2], [56, 12], [124, 32], [178, 68]],
 			mid: [[4, 2], [56, 18], [98, 36], [48, 30]],
 			lotus: [[4, 2], [52, -2], [92, -6], [52, 10]],
 			width: 3.6,
-			band: 20,
-			phase: 2.4
+			bandStart: 18,
+			bandEnd: 24,
+			phase: 2.6
 		},
-		// Pair 6 (innermost lower wing curving toward horizon)
+		// Pair 6 (innermost lower wing curving toward horizon — Presence / Treble)
 		{
-			open: [[4, 3], [40, 20], [88, 42], [128, 68]],
+			open: [[4, 3], [40, 20], [90, 42], [132, 68]],
 			mid: [[3, 3], [38, 22], [66, 36], [28, 24]],
 			lotus: [[3, 3], [54, 6], [102, 10], [56, 14]],
 			width: 3.2,
-			band: 26,
-			phase: 3.0
+			bandStart: 24,
+			bandEnd: 31,
+			phase: 3.25
 		}
 	];
 
@@ -132,7 +154,6 @@
 		return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 	}
 
-	/** Interpolate an articulated wing skeleton across lotus (0) -> mid origami fold (0.5) -> open (1.0) */
 	function evalWingSkeleton(
 		wing: ArticulatedWing,
 		openVal: number,
@@ -145,7 +166,6 @@
 			let p: Pt;
 			if (clamped < 0.5) {
 				const u = clamped * 2;
-				// Smooth ease through the sharp origami fold
 				const e = u * u * (3 - 2 * u);
 				p = lerpPt(wing.lotus[j], wing.mid[j], e);
 			} else {
@@ -153,9 +173,8 @@
 				const e = u * u * (3 - 2 * u);
 				p = lerpPt(wing.mid[j], wing.open[j], e);
 			}
-			// Subtle organic shimmer on outer joints
 			if (j >= 1) {
-				const sway = Math.sin(tSec * 3.1 + wing.phase + j * 1.1) * (0.9 + bandLvl * 2.4) * (j / 3);
+				const sway = Math.sin(tSec * 3.4 + wing.phase + j * 1.15) * (0.75 + bandLvl * 2.6) * (j / 3);
 				p = [p[0], p[1] + sway];
 			}
 			pts.push(p);
@@ -164,8 +183,8 @@
 	}
 
 	/**
-	 * Draw one articulated hollow-outline neon fiery Wing of Light (matching EoE Frames 2-4):
-	 * sharp mitered origami bends, glowing red-orange double contour, translucent dark ember core.
+	 * Draw one articulated fiery EoE Wing of Light with hollow ember interior, sharp mitered origami bends,
+	 * double vermilion-gold contours, AND crackling internal plasma filaments driven by live audio.
 	 */
 	function drawArticulatedWing(
 		ctx: CanvasRenderingContext2D,
@@ -173,15 +192,17 @@
 		pts: [Pt, Pt, Pt, Pt],
 		width: number,
 		alpha: number,
-		bandLvl: number
+		bandLvl: number,
+		treble: number,
+		tSec: number,
+		phase: number
 	) {
 		const wPts: Pt[] = pts.map(([x, y]) => [CX + side * x, WING_ROOT_Y + y]);
-		const wScale = width * (0.78 + bandLvl * 0.35);
+		const wScale = width * (0.76 + bandLvl * 0.42);
 
-		// Build upper & lower contour edges of the tapered hollow blade around the 4-joint polyline
 		const upper: Pt[] = [];
 		const lower: Pt[] = [];
-		const widths = [0.22, 0.95, 0.68, 0.04];
+		const widths = [0.22, 0.96, 0.68, 0.04];
 
 		for (let i = 0; i < 4; i++) {
 			const prev = wPts[Math.max(0, i - 1)];
@@ -206,26 +227,71 @@
 		ctx.lineTo(lower[0][0], lower[0][1]);
 		ctx.closePath();
 
-		// 1) Translucent dark crimson interior so intersecting origami folds stay super legible
-		ctx.fillStyle = `rgba(92, 10, 4, ${(alpha * 0.42).toFixed(3)})`;
+		// 1) Translucent dark crimson interior so crossing origami folds remain crisp
+		ctx.fillStyle = `rgba(98, 12, 4, ${(alpha * (0.42 + bandLvl * 0.16)).toFixed(3)})`;
 		ctx.fill();
 
-		// 2) Wide molten red outer neon bloom
+		// 2) Wide molten crimson outer neon bloom
 		ctx.lineJoin = 'miter';
 		ctx.miterLimit = 3;
-		ctx.strokeStyle = `rgba(218, 22, 6, ${(alpha * 0.48).toFixed(3)})`;
-		ctx.lineWidth = 4.2 + bandLvl * 1.8;
+		ctx.strokeStyle = `rgba(226, 22, 6, ${(alpha * 0.5).toFixed(3)})`;
+		ctx.lineWidth = 4.0 + bandLvl * 2.2;
 		ctx.stroke();
 
-		// 3) Vivid fiery vermilion-orange blade outline
-		ctx.strokeStyle = `rgba(255, 76, 14, ${(alpha * 0.96).toFixed(3)})`;
-		ctx.lineWidth = 1.65 + bandLvl * 0.45;
+		// 3) Vivid vermilion-orange outer wing contour
+		ctx.strokeStyle = `rgba(255, 78, 14, ${(alpha * 0.98).toFixed(3)})`;
+		ctx.lineWidth = 1.55 + bandLvl * 0.55;
 		ctx.stroke();
 
-		// 4) Razor-sharp incandescent golden-amber inner contour
-		ctx.strokeStyle = `rgba(255, 208, 78, ${(alpha * 0.88).toFixed(3)})`;
+		// 4) Incandescent golden-amber razor inner edge
+		ctx.strokeStyle = `rgba(255, 222, 92, ${(alpha * (0.76 + bandLvl * 0.24)).toFixed(3)})`;
 		ctx.lineWidth = 0.65;
 		ctx.stroke();
+
+		// 5) Organic crackling molten-gold plasma veins branching through the 3 articulated wing segments
+		const veinAlpha = alpha * (0.45 + bandLvl * 0.52);
+		if (veinAlpha > 0.12) {
+			ctx.strokeStyle = `rgba(255, 238, 132, ${Math.min(1, veinAlpha).toFixed(3)})`;
+			ctx.lineWidth = 0.55 + bandLvl * 0.45;
+			ctx.beginPath();
+			const subSteps = 4;
+			for (let seg = 0; seg < 3; seg++) {
+				const a = wPts[seg];
+				const b = wPts[seg + 1];
+				const dx = b[0] - a[0];
+				const dy = b[1] - a[1];
+				const len = Math.max(0.001, Math.hypot(dx, dy));
+				const nx = -dy / len;
+				const ny = dx / len;
+				const segW = wScale * ((widths[seg] + widths[seg + 1]) * 0.5) * 0.48;
+
+				for (let k = 0; k <= subSteps; k++) {
+					const u = k / subSteps;
+					const env = Math.sin(u * Math.PI);
+					const jitter =
+						Math.sin(tSec * (9.5 + treble * 6) + phase * 2.3 + seg * 3.7 + k * 2.1) *
+						segW *
+						env *
+						(0.65 + bandLvl * 0.75);
+					const px = a[0] + dx * u + nx * jitter;
+					const py = a[1] + dy * u + ny * jitter;
+					if (seg === 0 && k === 0) ctx.moveTo(px, py);
+					else ctx.lineTo(px, py);
+				}
+			}
+			ctx.stroke();
+
+			// Hot white-gold spark flare at shoulder & elbow articulation joints on loud hits
+			if (bandLvl > 0.42) {
+				const jAlpha = Math.min(0.85, (bandLvl - 0.35) * 1.15);
+				ctx.fillStyle = `rgba(255, 246, 198, ${jAlpha.toFixed(3)})`;
+				for (let j = 1; j <= 2; j++) {
+					ctx.beginPath();
+					ctx.arc(wPts[j][0], wPts[j][1], 1.1 + bandLvl * 1.2, 0, Math.PI * 2);
+					ctx.fill();
+				}
+			}
+		}
 	}
 
 	/** Draw a slender, sharp-apex white-mint EoE crucifix */
@@ -238,21 +304,24 @@
 		alpha: number,
 		crossRatio: number,
 		armRatio: number,
-		tilt: number
+		tilt: number,
+		tintCyan = false
 	) {
-		if (h < 2.8 || alpha < 0.03) return;
+		if (h < 2.6 || alpha < 0.03) return;
 		const crossY = -h * crossRatio;
-		const armHalf = Math.max(1.5, h * armRatio);
-		const armThick = Math.max(0.38, w * 0.5);
-		const midHalfW = Math.max(0.42, w * 0.46);
-		const botHalfW = Math.max(0.24, w * 0.26);
+		const armHalf = Math.max(1.4, h * armRatio);
+		const armThick = Math.max(0.36, w * 0.48);
+		const midHalfW = Math.max(0.4, w * 0.46);
+		const botHalfW = Math.max(0.22, w * 0.25);
 
 		ctx.save();
 		ctx.translate(x, y);
 		if (tilt !== 0) ctx.rotate(tilt);
 
-		// Tight mint-emerald outer bloom
-		ctx.fillStyle = `rgba(110, 255, 178, ${(alpha * 0.34).toFixed(3)})`;
+		// Tight mint-emerald / cyan outer bloom
+		ctx.fillStyle = tintCyan
+			? `rgba(116, 255, 232, ${(alpha * 0.42).toFixed(3)})`
+			: `rgba(112, 255, 184, ${(alpha * 0.34).toFixed(3)})`;
 		ctx.beginPath();
 		ctx.moveTo(-botHalfW * 2.1, 0.5);
 		ctx.lineTo(-midHalfW * 2.2, crossY);
@@ -271,7 +340,7 @@
 		ctx.fill();
 
 		// Blazing white-mint solid crucifix with sharp apex & arms
-		ctx.fillStyle = `rgba(246, 255, 250, ${(alpha * 0.96).toFixed(3)})`;
+		ctx.fillStyle = `rgba(248, 255, 252, ${(alpha * 0.96).toFixed(3)})`;
 		ctx.beginPath();
 		ctx.moveTo(-botHalfW, 0);
 		ctx.lineTo(-midHalfW, crossY);
@@ -292,7 +361,7 @@
 		ctx.restore();
 	}
 
-	/** Pre-render the film-density rose-LCL planetary dome, teal shadow column/halo, central figure, and ambient cross carpet ONCE */
+	/** Pre-render the film-density rose-LCL planetary dome, teal shadow column/halo, and 600-cross ambient carpet ONCE */
 	function bakeDomeBackdrop(ctx: CanvasRenderingContext2D, dpr: number) {
 		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 		ctx.clearRect(0, 0, W, H);
@@ -302,117 +371,155 @@
 		ctx.arc(CX, DOME_CY, DOME_R, 0, Math.PI * 2);
 		ctx.clip();
 
-		// 1) Luminous rose-salmon LCL planetary dome (matching Frame 1)
+		// 1) Rich luminous rose-salmon LCL planetary dome
 		const domeGrad = ctx.createLinearGradient(0, 92, 0, H);
-		domeGrad.addColorStop(0, '#d8767e');
-		domeGrad.addColorStop(0.16, '#cc5e6a');
-		domeGrad.addColorStop(0.54, '#b04456');
-		domeGrad.addColorStop(1, '#7e2436');
+		domeGrad.addColorStop(0, '#e07d86');
+		domeGrad.addColorStop(0.16, '#ce5c6a');
+		domeGrad.addColorStop(0.54, '#ad3f54');
+		domeGrad.addColorStop(1, '#701d30');
 		ctx.fillStyle = domeGrad;
 		ctx.fillRect(0, 88, W, H - 88);
 
-		// Soft mint-white horizon atmospheric mist
-		const rimGrad = ctx.createRadialGradient(CX, DOME_CY, DOME_R - 14, CX, DOME_CY, DOME_R);
-		rimGrad.addColorStop(0, 'rgba(210, 242, 234, 0)');
-		rimGrad.addColorStop(0.7, 'rgba(210, 242, 234, 0.25)');
-		rimGrad.addColorStop(1, 'rgba(234, 252, 246, 0.58)');
+		// Soft mint-white horizon atmospheric mist along planetary limb
+		const rimGrad = ctx.createRadialGradient(CX, DOME_CY, DOME_R - 16, CX, DOME_CY, DOME_R);
+		rimGrad.addColorStop(0, 'rgba(210, 246, 238, 0)');
+		rimGrad.addColorStop(0.68, 'rgba(210, 246, 238, 0.28)');
+		rimGrad.addColorStop(1, 'rgba(238, 255, 250, 0.66)');
 		ctx.fillStyle = rimGrad;
 		ctx.beginPath();
 		ctx.arc(CX, DOME_CY, DOME_R, 0, Math.PI * 2);
 		ctx.fill();
 
-		// 2) Giant teal-cyan central shadow column & subtle inner ring (Frame 1)
+		// 2) Iconic teal-cyan central Anti-A.T. Field shadow column & elliptical pool
 		const colGrad = ctx.createLinearGradient(CX, 108, CX, H);
-		colGrad.addColorStop(0, 'rgba(38, 122, 134, 0.78)');
-		colGrad.addColorStop(0.55, 'rgba(42, 134, 144, 0.66)');
-		colGrad.addColorStop(1, 'rgba(36, 110, 124, 0.55)');
+		colGrad.addColorStop(0, 'rgba(34, 126, 138, 0.82)');
+		colGrad.addColorStop(0.55, 'rgba(40, 142, 152, 0.68)');
+		colGrad.addColorStop(1, 'rgba(32, 110, 124, 0.56)');
 		ctx.fillStyle = colGrad;
 		ctx.beginPath();
-		ctx.moveTo(CX - 8, 108);
-		ctx.lineTo(CX + 8, 108);
-		ctx.lineTo(CX + 22, H);
-		ctx.lineTo(CX - 22, H);
+		ctx.moveTo(CX - 7, 108);
+		ctx.lineTo(CX + 7, 108);
+		ctx.lineTo(CX + 23, H);
+		ctx.lineTo(CX - 23, H);
 		ctx.closePath();
 		ctx.fill();
 
-		ctx.strokeStyle = 'rgba(46, 136, 146, 0.44)';
-		ctx.lineWidth = 10;
+		ctx.strokeStyle = 'rgba(52, 152, 162, 0.46)';
+		ctx.lineWidth = 9.5;
 		ctx.beginPath();
-		ctx.ellipse(CX, 122, 46, 15, 0, 0, Math.PI * 2);
+		ctx.ellipse(CX, 122, 48, 15.5, 0, 0, Math.PI * 2);
 		ctx.stroke();
 
-		// 3) Film-density ambient carpet of 520 slender white-mint crosses (far horizon -> foreground)
+		// 3) Film-density ambient carpet of 600 slender white-mint crosses (far horizon -> foreground)
 		const ambient: Array<{ x: number; y: number; d: number; i: number }> = [];
-		for (let i = 0; i < 520; i++) {
+		for (let i = 0; i < 600; i++) {
 			const x = prand(i * 3.1 + 1) * W;
 			const hY = domeHorizonY(x);
-			const d = Math.pow(prand(i * 7.3 + 2), 0.92);
-			const y = hY + 2 + d * (H - hY + 2);
+			const d = Math.pow(prand(i * 7.3 + 2), 0.9);
+			const y = hY + 1.5 + d * (H - hY + 2);
 			ambient.push({ x, y, d, i });
 		}
 		ambient.sort((a, b) => a.d - b.d);
 
 		for (let k = 0; k < ambient.length; k++) {
 			const a = ambient[k];
-			const persp = 0.24 + a.d * 0.85;
-			const h = (5.5 + prand(a.i * 11.7) * 7.5) * persp;
-			const w = (0.55 + prand(a.i * 13.1) * 0.4) * persp;
+			const persp = 0.22 + a.d * 0.86;
+			const h = (5.2 + prand(a.i * 11.7) * 7.8) * persp;
+			const w = (0.52 + prand(a.i * 13.1) * 0.4) * persp;
 			const tilt = ((a.x - CX) / (W * 0.5)) * 0.16;
-			drawSlenderCross(ctx, a.x, a.y, h, w, 0.34 + a.d * 0.24, 0.74, 0.22, tilt);
+			drawSlenderCross(ctx, a.x, a.y, h, w, 0.34 + a.d * 0.26, 0.74, 0.22, tilt);
 		}
 
 		ctx.restore();
 	}
 
-	/** Draw the central angelic silhouette standing on the horizon crest */
-	function drawCentralFigure(ctx: CanvasRenderingContext2D, glow: number) {
+	/** Draw refined Lilith / Giant Rei silhouette standing at the planetary horizon crest */
+	function drawLilithFigure(ctx: CanvasRenderingContext2D, energy: number, resonance: number) {
 		const fx = CX;
 		const fy = 112;
 		ctx.save();
-		// Soft rose-red aura behind hips/legs
-		const aura = ctx.createRadialGradient(fx, fy + 2, 2, fx, fy + 2, 20);
-		aura.addColorStop(0, 'rgba(182, 54, 72, 0.72)');
+
+		// Radiant crimson-rose LCL aura & subtle teal-white ascension beam behind figure
+		const aura = ctx.createRadialGradient(fx, fy + 1, 2, fx, fy + 1, 22 + energy * 8);
+		aura.addColorStop(0, `rgba(198, 56, 78, ${(0.7 + energy * 0.25).toFixed(3)})`);
+		aura.addColorStop(0.55, `rgba(140, 32, 56, ${(0.35 + resonance * 0.2).toFixed(3)})`);
 		aura.addColorStop(1, 'rgba(182, 54, 72, 0)');
 		ctx.fillStyle = aura;
 		ctx.beginPath();
-		ctx.ellipse(fx, fy + 2, 20, 10, 0, 0, Math.PI * 2);
+		ctx.ellipse(fx, fy + 1, 22 + energy * 8, 11 + energy * 4, 0, 0, Math.PI * 2);
 		ctx.fill();
 
-		ctx.fillStyle = `rgba(232, 198, 194, ${(0.8 + glow * 0.18).toFixed(3)})`;
-		ctx.strokeStyle = 'rgba(72, 42, 52, 0.7)';
-		ctx.lineWidth = 0.6;
+		// Delicate luminous rim halo behind head & outstretched arms
+		if (energy > 0.12) {
+			ctx.save();
+			ctx.globalCompositeOperation = 'lighter';
+			const halo = ctx.createRadialGradient(fx, fy - 16, 1, fx, fy - 14, 18 + energy * 10);
+			halo.addColorStop(0, `rgba(210, 255, 248, ${(energy * 0.36).toFixed(3)})`);
+			halo.addColorStop(0.6, `rgba(255, 168, 184, ${(energy * 0.16).toFixed(3)})`);
+			halo.addColorStop(1, 'rgba(255, 100, 120, 0)');
+			ctx.fillStyle = halo;
+			ctx.beginPath();
+			ctx.arc(fx, fy - 14, 18 + energy * 10, 0, Math.PI * 2);
+			ctx.fill();
+			ctx.restore();
+		}
 
+		// Porcelain-rose alabaster body with graceful anatomical curves
+		ctx.fillStyle = `rgba(238, 212, 210, ${(0.84 + energy * 0.14).toFixed(3)})`;
+		ctx.strokeStyle = 'rgba(66, 36, 48, 0.72)';
+		ctx.lineWidth = 0.55;
+
+		// Flowing pale-blue/lavender hair silhouette framing head
 		ctx.beginPath();
-		ctx.arc(fx, fy - 22, 2.8, 0, Math.PI * 2);
+		ctx.arc(fx, fy - 22.2, 3.1, 0, Math.PI * 2);
 		ctx.fill();
 		ctx.stroke();
 
+		// Smooth torso, raised outstretched arms, waist, hips, and legs descending into the teal sea
 		ctx.beginPath();
-		ctx.moveTo(fx - 2.0, fy - 18.5);
-		ctx.lineTo(fx - 14.5, fy - 7);
-		ctx.lineTo(fx - 13.0, fy - 5.6);
-		ctx.lineTo(fx - 3.3, fy - 13.5);
-		ctx.lineTo(fx - 3.5, fy - 3.5);
-		ctx.lineTo(fx - 4.8, fy + 9.5);
-		ctx.lineTo(fx - 1.8, fy + 9.5);
-		ctx.lineTo(fx - 0.7, fy + 1);
-		ctx.lineTo(fx + 0.7, fy + 1);
-		ctx.lineTo(fx + 1.8, fy + 9.5);
-		ctx.lineTo(fx + 4.8, fy + 9.5);
-		ctx.lineTo(fx + 3.5, fy - 3.5);
-		ctx.lineTo(fx + 3.3, fy - 13.5);
-		ctx.lineTo(fx + 13.0, fy - 5.6);
-		ctx.lineTo(fx + 14.5, fy - 7);
-		ctx.lineTo(fx + 2.0, fy - 18.5);
+		ctx.moveTo(fx - 1.5, fy - 19.2);
+		ctx.quadraticCurveTo(fx - 3.6, fy - 17.8, fx - 14.8, fy - 7.4);
+		ctx.lineTo(fx - 13.5, fy - 5.9);
+		ctx.quadraticCurveTo(fx - 6.2, fy - 11.4, fx - 3.3, fy - 13.6);
+		ctx.quadraticCurveTo(fx - 2.6, fy - 8.5, fx - 3.7, fy - 3.2);
+		ctx.quadraticCurveTo(fx - 4.7, fy + 2.5, fx - 4.4, fy + 10.2);
+		ctx.lineTo(fx - 1.7, fy + 10.2);
+		ctx.quadraticCurveTo(fx - 1.2, fy + 4.0, fx - 0.6, fy + 0.6);
+		ctx.lineTo(fx + 0.6, fy + 0.6);
+		ctx.quadraticCurveTo(fx + 1.2, fy + 4.0, fx + 1.7, fy + 10.2);
+		ctx.lineTo(fx + 4.4, fy + 10.2);
+		ctx.quadraticCurveTo(fx + 4.7, fy + 2.5, fx + 3.7, fy - 3.2);
+		ctx.quadraticCurveTo(fx + 2.6, fy - 8.5, fx + 3.3, fy - 13.6);
+		ctx.quadraticCurveTo(fx + 6.2, fy - 11.4, fx + 13.5, fy - 5.9);
+		ctx.lineTo(fx + 14.8, fy - 7.4);
+		ctx.quadraticCurveTo(fx + 3.6, fy - 17.8, fx + 1.5, fy - 19.2);
 		ctx.closePath();
 		ctx.fill();
 		ctx.stroke();
 
-		ctx.fillStyle = 'rgba(54, 34, 42, 0.88)';
+		// Iconic dark chest cavity / Chamber of Guf core mark
+		ctx.fillStyle = 'rgba(42, 22, 32, 0.9)';
 		ctx.beginPath();
-		ctx.arc(fx, fy - 15.2, 1.6, 0, Math.PI * 2);
+		ctx.arc(fx, fy - 15.2, 1.55, 0, Math.PI * 2);
 		ctx.fill();
 		ctx.restore();
+	}
+
+	/** Subtle geometric octagonal Anti-A.T. Field shimmer expanding over the dome on strong transients */
+	function drawAntiAtFieldOctagon(ctx: CanvasRenderingContext2D, cx: number, cy: number, rx: number, ry: number, alpha: number) {
+		if (alpha < 0.02) return;
+		ctx.beginPath();
+		for (let i = 0; i < 8; i++) {
+			const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+			const px = cx + Math.cos(a) * rx;
+			const py = cy + Math.sin(a) * ry;
+			if (i === 0) ctx.moveTo(px, py);
+			else ctx.lineTo(px, py);
+		}
+		ctx.closePath();
+		ctx.strokeStyle = `rgba(255, 168, 92, ${(alpha * 0.72).toFixed(3)})`;
+		ctx.lineWidth = 1.05;
+		ctx.stroke();
 	}
 
 	// Reverberating elliptical Anti-A.T. Field waves
@@ -422,14 +529,16 @@
 		duration: number;
 		strength: number;
 		isTeal: boolean;
+		hasOctagon: boolean;
 	}
-	const MAX_WAVES = 14;
+	const MAX_WAVES = 16;
 	const waves: ReverbWave[] = Array.from({ length: MAX_WAVES }, () => ({
 		alive: false,
 		age: 0,
 		duration: 1.8,
 		strength: 0,
-		isTeal: true
+		isTeal: true,
+		hasOctagon: false
 	}));
 
 	// Live popping bright crosses over the ambient carpet
@@ -447,7 +556,7 @@
 		armRatio: number;
 		tilt: number;
 	}
-	const MAX_LIVE_CROSSES = 240;
+	const MAX_LIVE_CROSSES = 260;
 	const crossPool: LiveCross[] = Array.from({ length: MAX_LIVE_CROSSES }, () => ({
 		alive: false,
 		x: 0,
@@ -461,6 +570,33 @@
 		crossRatio: 0.76,
 		armRatio: 0.24,
 		tilt: 0
+	}));
+
+	// Ascending human soul orbs (Chamber of Guf spiral streams flowing from the LCL sea into the Black Moon)
+	interface SoulOrb {
+		alive: boolean;
+		t: number; // 0 (horizon) -> 1 (Black Moon)
+		speed: number;
+		startX: number;
+		startY: number;
+		swirlAmp: number;
+		swirlFreq: number;
+		phase: number;
+		size: number;
+		warm: boolean;
+	}
+	const MAX_SOULS = 96;
+	const soulPool: SoulOrb[] = Array.from({ length: MAX_SOULS }, () => ({
+		alive: false,
+		t: 0,
+		speed: 0.45,
+		startX: CX,
+		startY: 130,
+		swirlAmp: 18,
+		swirlFreq: 2.2,
+		phase: 0,
+		size: 1.4,
+		warm: true
 	}));
 
 	function ensureAudio() {
@@ -484,6 +620,7 @@
 			sourceNode.connect(analyser);
 			analyser.connect(audioCtx.destination);
 			freqBuf = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
+			timeBuf = new Uint8Array(new ArrayBuffer(analyser.fftSize));
 		}
 	}
 
@@ -518,29 +655,44 @@
 		let prev = performance.now();
 		const domeCanvas = document.createElement('canvas');
 		const domeCtx = domeCanvas.getContext('2d');
+		// Dedicated emissive wing/soul layer + half-res optical bloom buffer for theatrical 1997 cel halation
+		const glowCanvas = document.createElement('canvas');
+		const glowCtx = glowCanvas.getContext('2d');
+		const bloomCanvas = document.createElement('canvas');
+		bloomCanvas.width = Math.round(W * 0.5);
+		bloomCanvas.height = Math.round(H * 0.5);
+		const bloomCtx = bloomCanvas.getContext('2d');
+
 		let cachedW = 0;
 		let cachedH = 0;
 
 		const bandLevels = new Float32Array(32);
 		const prevBands = new Float32Array(32);
 		const bandCooldown = new Float32Array(32);
-		// Per-wing-pair origami open state (0 = folded lotus, 0.5 = mid angular fold, 1 = full wide wings)
-		const wingOpen = new Float32Array(WINGS.length).fill(0.08);
+		// 16 symmetric horizon spectral cross-surge bins (mirrored left & right from center)
+		const horizonBins = new Float32Array(16);
+		// Per-wing-pair origami open state (0 = lotus, 0.5 = jackknife fold, 1 = sweeping open)
+		const wingOpen = new Float32Array(WINGS.length).fill(0.06);
 		let smoothEnergy = 0;
+		let smoothBass = 0;
+		let smoothTreble = 0;
 		let prevBass = 0;
+		let resonance = 0; // 0..1 sustained Third Impact phase escalation
 		let waveCooldown = 0;
 		let waveCursor = 0;
 		let crossCursor = 0;
+		let soulCursor = 0;
 		let tSec = 0;
 
-		function spawnWave(strength: number, isTeal: boolean) {
+		function spawnWave(strength: number, isTeal: boolean, hasOctagon: boolean) {
 			const w = waves[waveCursor];
 			waveCursor = (waveCursor + 1) % MAX_WAVES;
 			w.alive = true;
 			w.age = 0;
-			w.duration = 1.65 + (1 - Math.min(1, strength)) * 0.7;
+			w.duration = 1.6 + (1 - Math.min(1, strength)) * 0.72;
 			w.strength = Math.min(1, strength);
 			w.isTeal = isTeal;
+			w.hasOctagon = hasOctagon;
 		}
 
 		function spawnCross(band: number, level: number) {
@@ -557,8 +709,9 @@
 
 			const normBand = band / 31;
 			const side = Math.random() < 0.5 ? -1 : 1;
-			const spreadX = Math.pow(Math.random(), 0.9) * (W * 0.49);
-			const x = Math.max(4, Math.min(W - 4, CX + side * spreadX));
+			// Spatial frequency mapping: low bands near center/mid, highs spreading toward horizon edges
+			const spreadX = (0.08 + normBand * 0.42 + Math.random() * 0.48) * (W * 0.49);
+			const x = Math.max(4, Math.min(W - 4, CX + side * Math.min(W * 0.49, spreadX)));
 			const hY = domeHorizonY(x);
 			const depth = Math.max(0.01, Math.min(0.99, Math.pow(Math.random(), 0.75 + normBand * 0.5)));
 			const y = hY + 2 + depth * (H - hY);
@@ -571,12 +724,29 @@
 			c.depth = depth;
 			c.band = band;
 			c.age = 0;
-			c.duration = 0.55 + (1 - normBand) * 0.5 + Math.random() * 0.45;
-			c.maxH = (8 + Math.random() * 14) * persp * (0.75 + level * 0.55);
+			c.duration = 0.52 + (1 - normBand) * 0.48 + Math.random() * 0.42;
+			c.maxH = (8.5 + Math.random() * 14.5) * persp * (0.75 + level * 0.6);
 			c.width = (0.62 + Math.random() * 0.55) * persp;
 			c.crossRatio = 0.67 + Math.random() * 0.17;
 			c.armRatio = 0.17 + Math.random() * 0.14;
 			c.tilt = ((x - CX) / (W * 0.5)) * 0.16;
+		}
+
+		function spawnSoul(strength: number) {
+			const s = soulPool[soulCursor];
+			soulCursor = (soulCursor + 1) % MAX_SOULS;
+			const side = Math.random() < 0.5 ? -1 : 1;
+			const sx = CX + side * (16 + Math.random() * (W * 0.42));
+			s.alive = true;
+			s.t = 0;
+			s.speed = 0.36 + Math.random() * 0.34 + strength * 0.25;
+			s.startX = sx;
+			s.startY = domeHorizonY(sx) + 6 + Math.random() * 68;
+			s.swirlAmp = (10 + Math.random() * 24) * side;
+			s.swirlFreq = 1.6 + Math.random() * 2.2;
+			s.phase = Math.random() * Math.PI * 2;
+			s.size = 0.9 + Math.random() * 1.15 + strength * 0.5;
+			s.warm = Math.random() < 0.72;
 		}
 
 		const tick = (now: number) => {
@@ -585,13 +755,18 @@
 			tSec += dt;
 
 			const activeNode = isPlaying ? analyser : externalPlaying ? externalAnalyser : null;
+			const live = !!activeNode && (isPlaying || externalPlaying);
 			let frameEnergy = 0;
 
-			if (activeNode) {
+			if (live && activeNode) {
 				if (!freqBuf || freqBuf.length !== activeNode.frequencyBinCount) {
 					freqBuf = new Uint8Array(new ArrayBuffer(activeNode.frequencyBinCount));
 				}
+				if (!timeBuf || timeBuf.length !== activeNode.fftSize) {
+					timeBuf = new Uint8Array(new ArrayBuffer(activeNode.fftSize));
+				}
 				activeNode.getByteFrequencyData(freqBuf);
+				activeNode.getByteTimeDomainData(timeBuf);
 				const n = freqBuf.length;
 
 				let eSum = 0;
@@ -607,51 +782,78 @@
 						if (v > pk) pk = v;
 					}
 					const avg = sum / Math.max(1, b1 - b0) / 255;
-					const combined = avg * 0.48 + (pk / 255) * 0.52;
-					const gated = combined <= 0.05 ? 0 : (combined - 0.05) / 0.95;
-					const target = gated === 0 ? 0 : Math.min(1.2, Math.pow(gated, 1.0));
-					const rate = target > bandLevels[b] ? 22 : 7.5;
+					const combined = avg * 0.46 + (pk / 255) * 0.54;
+					const gated = combined <= 0.04 ? 0 : (combined - 0.04) / 0.96;
+					const target = gated === 0 ? 0 : Math.min(1.25, Math.pow(gated, 0.96));
+					const rate = target > bandLevels[b] ? 24 : 7.8;
 					bandLevels[b] += (target - bandLevels[b]) * Math.min(1, dt * rate);
 					eSum += bandLevels[b];
 
 					bandCooldown[b] = Math.max(0, bandCooldown[b] - dt);
 					const rise = bandLevels[b] - prevBands[b];
-					if (bandCooldown[b] <= 0 && (rise > 0.035 || bandLevels[b] > 0.16)) {
+					if (bandCooldown[b] <= 0 && (rise > 0.032 || bandLevels[b] > 0.15)) {
 						spawnCross(b, bandLevels[b]);
-						if (bandLevels[b] > 0.45) spawnCross(b, bandLevels[b]);
-						bandCooldown[b] = Math.max(0.035, 0.17 - bandLevels[b] * 0.14);
+						if (bandLevels[b] > 0.42) spawnCross(b, bandLevels[b]);
+						bandCooldown[b] = Math.max(0.032, 0.16 - bandLevels[b] * 0.13);
 					}
 				}
 				frameEnergy = eSum / 32;
 			} else {
 				for (let b = 0; b < 32; b++) {
-					bandLevels[b] *= Math.max(0, 1 - dt * 7);
+					bandLevels[b] *= Math.max(0, 1 - dt * 6.5);
 					if (bandLevels[b] < 0.002) bandLevels[b] = 0;
 				}
 			}
 
-			smoothEnergy += (frameEnergy - smoothEnergy) * Math.min(1, dt * 6);
+			// Compute 16 symmetric horizon EQ bins from the 32 bands
+			for (let h = 0; h < 16; h++) {
+				const raw = (bandLevels[h * 2] + bandLevels[h * 2 + 1]) * 0.5;
+				horizonBins[h] += (raw - horizonBins[h]) * Math.min(1, dt * 16);
+			}
 
-			// Articulated origami wing folding driven by sound:
-			// Silence/quiet -> 0.0 (folded lotus crown); Mid -> 0.5 (origami angular fold); Loud -> 1.0 (full wingspan)
 			const curBass = (bandLevels[0] + bandLevels[1] + bandLevels[2] + bandLevels[3]) * 0.25;
+			const curTreble = (bandLevels[24] + bandLevels[26] + bandLevels[28] + bandLevels[30]) * 0.25;
+			smoothEnergy += (frameEnergy - smoothEnergy) * Math.min(1, dt * 6.5);
+			smoothBass += (curBass - smoothBass) * Math.min(1, dt * 10);
+			smoothTreble += (curTreble - smoothTreble) * Math.min(1, dt * 10);
+
+			// Sustained Instrumentality resonance phase escalation (builds during energetic passages, slowly subsides in quiet)
+			const resTarget = live ? Math.min(1, smoothEnergy * 1.45) : 0;
+			resonance += (resTarget - resonance) * Math.min(1, dt * (resTarget > resonance ? 0.55 : 0.35));
+
+			// Independent 6-octave spectral articulation for the 6 pairs of origami Wings of Light:
+			// Each pair opens/folds primarily from its own octave band so you see the spectrum dance across all 12 wings!
 			for (let w = 0; w < WINGS.length; w++) {
-				const bLvl = bandLevels[WINGS[w].band];
-				const targetOpen =
-					frameEnergy > 0.02
-						? Math.min(1, Math.pow(frameEnergy * 1.35 + bLvl * 0.48 + curBass * 0.22, 0.85))
-						: 0;
-				const rate = targetOpen > wingOpen[w] ? 7.5 : 2.8;
+				const spec = WINGS[w];
+				let bSum = 0;
+				for (let b = spec.bandStart; b <= spec.bandEnd; b++) bSum += bandLevels[b];
+				const octLvl = bSum / (spec.bandEnd - spec.bandStart + 1);
+				const targetOpen = live
+					? Math.min(1, Math.pow(octLvl * 0.88 + smoothEnergy * 0.58 + curBass * 0.16, 0.86))
+					: 0.05 + 0.04 * Math.sin(tSec * 1.1 + spec.phase);
+				const rate = targetOpen > wingOpen[w] ? 9.5 : 3.2;
 				wingOpen[w] += (targetOpen - wingOpen[w]) * Math.min(1, dt * rate);
 			}
 
-			// Reverberating concentric waves across the LCL sea
+			// Reverberating concentric Anti-A.T. Field waves & hexagonal impact shockwaves
 			const bassFlux = Math.max(0, curBass - prevBass);
 			prevBass = curBass;
 			waveCooldown = Math.max(0, waveCooldown - dt);
-			if (waveCooldown <= 0 && (bassFlux > 0.042 || (frameEnergy > 0.22 && Math.random() < dt * 2.5))) {
-				spawnWave(Math.max(curBass, frameEnergy * 1.2), Math.random() < 0.65);
-				waveCooldown = 0.24;
+			if (live && waveCooldown <= 0 && (bassFlux > 0.038 || (frameEnergy > 0.24 && Math.random() < dt * 2.8))) {
+				const strong = bassFlux > 0.095 || curBass > 0.58;
+				spawnWave(Math.max(curBass, frameEnergy * 1.2), Math.random() < 0.65, strong);
+				waveCooldown = 0.21;
+			}
+
+			// Chamber of Guf ascending soul streams drawn up into the Black Moon
+			if (live && (smoothEnergy > 0.12 || bassFlux > 0.04)) {
+				const spawnChance = (0.35 + smoothEnergy * 1.8 + resonance * 1.4) * dt * 24;
+				const count = Math.floor(spawnChance) + (Math.random() < spawnChance % 1 ? 1 : 0);
+				for (let s = 0; s < Math.min(4, count); s++) {
+					spawnSoul(smoothEnergy);
+				}
+			} else if (!live && Math.random() < dt * 1.4) {
+				spawnSoul(0.12);
 			}
 
 			for (let i = 0; i < MAX_WAVES; i++) {
@@ -663,6 +865,11 @@
 				if (!crossPool[i].alive) continue;
 				crossPool[i].age += dt;
 				if (crossPool[i].age >= crossPool[i].duration) crossPool[i].alive = false;
+			}
+			for (let i = 0; i < MAX_SOULS; i++) {
+				if (!soulPool[i].alive) continue;
+				soulPool[i].t += soulPool[i].speed * dt;
+				if (soulPool[i].t >= 1) soulPool[i].alive = false;
 			}
 
 			if (canvasEl) {
@@ -677,6 +884,8 @@
 					domeCanvas.width = targetW;
 					domeCanvas.height = targetH;
 					bakeDomeBackdrop(domeCtx, dpr);
+					glowCanvas.width = targetW;
+					glowCanvas.height = targetH;
 					cachedW = targetW;
 					cachedH = targetH;
 				}
@@ -687,60 +896,151 @@
 					ctx.fillStyle = '#000000';
 					ctx.fillRect(0, 0, W, H);
 
-					// 1) Horizontal anamorphic lunar glow strip behind the Moon (Frames 2-4)
+					// 0) Deep-space starfield in the obsidian void above Earth's LCL horizon
+					for (let i = 0; i < STARS.length; i++) {
+						const st = STARS[i];
+						const tw = 0.65 + 0.35 * Math.sin(tSec * 2.1 + st.phase);
+						ctx.fillStyle = `rgba(226, 234, 255, ${(st.alpha * tw).toFixed(3)})`;
+						ctx.fillRect(st.x, st.y, st.r, st.r);
+					}
+
+					// 1) Horizontal anamorphic lunar eclipse lens flare (Frames 2-4)
 					const moonGlow = ctx.createLinearGradient(0, MOON_Y, W, MOON_Y);
-					const mgA = 0.14 + smoothEnergy * 0.22;
+					const mgA = 0.14 + smoothEnergy * 0.28 + resonance * 0.14;
 					moonGlow.addColorStop(0, 'rgba(255, 225, 232, 0)');
-					moonGlow.addColorStop(0.32, `rgba(255, 212, 224, ${(mgA * 0.45).toFixed(3)})`);
-					moonGlow.addColorStop(0.5, `rgba(255, 236, 242, ${(mgA * 1.15).toFixed(3)})`);
-					moonGlow.addColorStop(0.68, `rgba(255, 212, 224, ${(mgA * 0.45).toFixed(3)})`);
+					moonGlow.addColorStop(0.28, `rgba(255, 185, 198, ${(mgA * 0.42).toFixed(3)})`);
+					moonGlow.addColorStop(0.5, `rgba(255, 236, 242, ${(mgA * 1.25).toFixed(3)})`);
+					moonGlow.addColorStop(0.72, `rgba(255, 185, 198, ${(mgA * 0.42).toFixed(3)})`);
 					moonGlow.addColorStop(1, 'rgba(255, 225, 232, 0)');
 					ctx.fillStyle = moonGlow;
-					ctx.fillRect(0, MOON_Y - 14, W, 28);
+					ctx.fillRect(0, MOON_Y - 16, W, 32);
 
-					// 2) Obsidian Black Moon (Egg of Lilith) with crisp eclipse rim
+					// Radial solar-eclipse crimson corona behind the Black Moon during high resonance
+					if (smoothBass > 0.08 || resonance > 0.15) {
+						const cRad = MOON_R + 14 + smoothBass * 18 + resonance * 12;
+						const cg = ctx.createRadialGradient(CX, MOON_Y, MOON_R * 0.88, CX, MOON_Y, cRad);
+						cg.addColorStop(0, `rgba(255, 245, 235, ${(0.38 + smoothBass * 0.45).toFixed(3)})`);
+						cg.addColorStop(0.32, `rgba(255, 76, 36, ${(0.28 + resonance * 0.35).toFixed(3)})`);
+						cg.addColorStop(1, 'rgba(180, 12, 24, 0)');
+						ctx.fillStyle = cg;
+						ctx.beginPath();
+						ctx.arc(CX, MOON_Y, cRad, 0, Math.PI * 2);
+						ctx.fill();
+					}
+
+					// 2) Obsidian Black Moon (Egg of Lilith) + live circular audio waveform eclipse corona
 					ctx.save();
-					ctx.fillStyle = '#08070a';
+					ctx.fillStyle = '#060508';
 					ctx.beginPath();
 					ctx.arc(CX, MOON_Y, MOON_R, 0, Math.PI * 2);
 					ctx.fill();
-					ctx.strokeStyle = `rgba(232, 224, 234, ${(0.42 + smoothEnergy * 0.35).toFixed(3)})`;
+
+					// Live oscilloscope waveform wrapped around the Black Moon's eclipse limb!
+					if (live && timeBuf) {
+						ctx.save();
+						ctx.globalCompositeOperation = 'lighter';
+						const samples = 72;
+						const step = Math.floor(timeBuf.length / samples);
+						ctx.beginPath();
+						for (let k = 0; k <= samples; k++) {
+							const a = (k / samples) * Math.PI * 2 - Math.PI * 0.5;
+							const v = ((timeBuf[(k % samples) * step] ?? 128) - 128) / 128;
+							const rad = MOON_R + 1.2 + Math.abs(v) * (6.5 + smoothBass * 5.5);
+							const px = CX + Math.cos(a) * rad;
+							const py = MOON_Y + Math.sin(a) * rad;
+							if (k === 0) ctx.moveTo(px, py);
+							else ctx.lineTo(px, py);
+						}
+						ctx.closePath();
+						ctx.strokeStyle = `rgba(255, 198, 128, ${(0.45 + smoothEnergy * 0.5).toFixed(3)})`;
+						ctx.lineWidth = 1.1;
+						ctx.stroke();
+						ctx.restore();
+					}
+
+					ctx.strokeStyle = `rgba(238, 228, 240, ${(0.46 + smoothEnergy * 0.42).toFixed(3)})`;
 					ctx.lineWidth = 1.05;
+					ctx.beginPath();
+					ctx.arc(CX, MOON_Y, MOON_R, 0, Math.PI * 2);
 					ctx.stroke();
 					ctx.restore();
 
-					// 3) Pre-baked film-density rose-LCL dome + teal shadow column + 520 ambient crosses
+					// 3) Pre-baked film-density rose-LCL dome + teal shadow column + 600 ambient crosses
 					ctx.drawImage(domeCanvas, 0, 0, W, H);
 
-					// 4) Reverberating elliptical waves clipped to the curved LCL dome
+					// 4) Reverberating elliptical Anti-A.T. Field waves & octagonal lattice clipped to LCL dome
 					ctx.save();
 					ctx.beginPath();
 					ctx.arc(CX, DOME_CY, DOME_R, 0, Math.PI * 2);
 					ctx.clip();
+
+					// Pulsing cyan-teal soul-convergence light column down the center beneath Lilith
+					if (smoothEnergy > 0.06) {
+						ctx.save();
+						ctx.globalCompositeOperation = 'lighter';
+						const beamG = ctx.createLinearGradient(CX, 108, CX, H);
+						beamG.addColorStop(0, `rgba(116, 255, 236, ${(smoothEnergy * 0.34).toFixed(3)})`);
+						beamG.addColorStop(0.55, `rgba(68, 212, 208, ${(smoothEnergy * 0.22).toFixed(3)})`);
+						beamG.addColorStop(1, 'rgba(32, 130, 148, 0)');
+						ctx.fillStyle = beamG;
+						ctx.beginPath();
+						ctx.moveTo(CX - 6, 108);
+						ctx.lineTo(CX + 6, 108);
+						ctx.lineTo(CX + 20 + smoothBass * 10, H);
+						ctx.lineTo(CX - 20 - smoothBass * 10, H);
+						ctx.closePath();
+						ctx.fill();
+						ctx.restore();
+					}
+
 					const waveOriginY = 122;
 					for (let i = 0; i < MAX_WAVES; i++) {
 						const wv = waves[i];
 						if (!wv.alive) continue;
 						const u = wv.age / wv.duration;
 						const ease = 1 - Math.pow(1 - u, 1.8);
-						const rx = 24 + ease * 260;
+						const rx = 22 + ease * 265;
 						const ry = rx * 0.3;
-						const alpha = (1 - u) * (0.3 + wv.strength * 0.5);
+						const alpha = (1 - u) * (0.34 + wv.strength * 0.52);
 
 						ctx.strokeStyle = wv.isTeal
-							? `rgba(112, 246, 226, ${(alpha * 0.85).toFixed(3)})`
-							: `rgba(255, 86, 102, ${alpha.toFixed(3)})`;
-						ctx.lineWidth = 1.6 + (1 - u) * 4.2 * wv.strength;
+							? `rgba(116, 252, 232, ${(alpha * 0.9).toFixed(3)})`
+							: `rgba(255, 92, 108, ${alpha.toFixed(3)})`;
+						ctx.lineWidth = 1.5 + (1 - u) * 4.4 * wv.strength;
 						ctx.beginPath();
 						ctx.ellipse(CX, waveOriginY + ease * 22, rx, ry, 0, 0, Math.PI * 2);
 						ctx.stroke();
+
+						if (wv.hasOctagon) {
+							drawAntiAtFieldOctagon(ctx, CX, waveOriginY + ease * 18, rx * 0.92, ry * 0.92, alpha * 0.72);
+						}
 					}
 					ctx.restore();
 
-					// 5) Central angelic figure standing on the horizon crest
-					drawCentralFigure(ctx, smoothEnergy);
+					// 5) 32-Band Symmetric Horizon Cross-EQ Surge (16 mirrored pairs riding the curved planetary crest!)
+					ctx.save();
+					ctx.globalCompositeOperation = 'lighter';
+					for (let h = 0; h < 16; h++) {
+						const lvl = horizonBins[h];
+						if (lvl < 0.03) continue;
+						const frac = (h + 0.65) / 16.5;
+						const offset = 16 + frac * (W * 0.465);
+						const crossH = 7 + lvl * 28;
+						const crossW = 0.68 + lvl * 0.62;
+						const alpha = Math.min(1, 0.36 + lvl * 0.72);
+						for (const side of [-1, 1]) {
+							const hx = CX + side * offset;
+							const hy = domeHorizonY(hx) + 2.5;
+							const tilt = ((hx - CX) / (W * 0.5)) * 0.22;
+							drawSlenderCross(ctx, hx, hy, crossH, crossW, alpha, 0.73, 0.24, tilt, h < 6);
+						}
+					}
+					ctx.restore();
 
-					// 6) Live audio-reactive popping crosses blazing over the ambient cross sea
+					// 6) Refined Lilith silhouette standing at the horizon crest
+					drawLilithFigure(ctx, smoothEnergy, resonance);
+
+					// 7) Live audio-reactive popping crosses blazing over the ambient cross sea
 					const activeCrosses: LiveCross[] = [];
 					for (let i = 0; i < MAX_LIVE_CROSSES; i++) {
 						if (crossPool[i].alive) activeCrosses.push(crossPool[i]);
@@ -753,7 +1053,7 @@
 							const c = activeCrosses[i];
 							const u = c.age / c.duration;
 							const env = u < 0.14 ? u / 0.14 : u < 0.62 ? 1 : Math.max(0, 1 - (u - 0.62) / 0.38);
-							const liveBoost = 0.85 + bandLevels[c.band] * 0.45;
+							const liveBoost = 0.85 + bandLevels[c.band] * 0.48;
 							drawSlenderCross(
 								ctx,
 								c.x,
@@ -769,18 +1069,78 @@
 						ctx.restore();
 					}
 
-					// 7) 12 Articulated Fiery Neon Wings folding in on themselves at every joint (Frames 1-4)
-					ctx.save();
-					ctx.globalCompositeOperation = 'lighter';
-					for (let w = 0; w < WINGS.length; w++) {
-						const spec = WINGS[w];
-						const lvl = bandLevels[spec.band];
-						const pts = evalWingSkeleton(spec, wingOpen[w], lvl, tSec);
-						const wAlpha = Math.min(1, 0.62 + wingOpen[w] * 0.28 + lvl * 0.25);
-						drawArticulatedWing(ctx, -1, pts, spec.width, wAlpha, lvl);
-						drawArticulatedWing(ctx, 1, pts, spec.width, wAlpha, lvl);
+					// 8) Render Emissive Layer (Chamber of Guf ascending souls + 12 Articulated Fiery Wings)
+					//    onto glowCanvas -> single half-res Gaussian bloom pass -> additive composite for genuine 1997 cel halation!
+					if (glowCtx && bloomCtx) {
+						glowCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+						glowCtx.clearRect(0, 0, W, H);
+						glowCtx.globalCompositeOperation = 'lighter';
+
+						// A) Chamber of Guf ascending soul orbs spiraling from LCL cross sea into the Black Moon
+						for (let i = 0; i < MAX_SOULS; i++) {
+							const s = soulPool[i];
+							if (!s.alive) continue;
+							const u = s.t;
+							const ease = u * u * (3 - 2 * u);
+							const env = Math.sin(u * Math.PI);
+							const swirl = Math.sin(u * Math.PI * s.swirlFreq + s.phase) * s.swirlAmp * (1 - u);
+							const sx = s.startX + (CX - s.startX) * ease + swirl;
+							const sy = s.startY + (MOON_Y - s.startY) * ease;
+
+							// Short luminous soul tail
+							const uPrev = Math.max(0, u - 0.045);
+							const easeP = uPrev * uPrev * (3 - 2 * uPrev);
+							const swirlP = Math.sin(uPrev * Math.PI * s.swirlFreq + s.phase) * s.swirlAmp * (1 - uPrev);
+							const px = s.startX + (CX - s.startX) * easeP + swirlP;
+							const py = s.startY + (MOON_Y - s.startY) * easeP;
+
+							glowCtx.strokeStyle = s.warm
+								? `rgba(255, 118, 56, ${(env * 0.68).toFixed(3)})`
+								: `rgba(255, 224, 152, ${(env * 0.72).toFixed(3)})`;
+							glowCtx.lineWidth = s.size * 0.85;
+							glowCtx.beginPath();
+							glowCtx.moveTo(px, py);
+							glowCtx.lineTo(sx, sy);
+							glowCtx.stroke();
+
+							glowCtx.fillStyle = s.warm
+								? `rgba(255, 212, 138, ${(env * 0.92).toFixed(3)})`
+								: `rgba(255, 250, 220, ${(env * 0.95).toFixed(3)})`;
+							glowCtx.beginPath();
+							glowCtx.arc(sx, sy, s.size * (0.55 + env * 0.45), 0, Math.PI * 2);
+							glowCtx.fill();
+						}
+
+						// B) 12 Articulated Fiery Neon Wings with per-octave origami folding & crackling veins
+						for (let w = 0; w < WINGS.length; w++) {
+							const spec = WINGS[w];
+							let bSum = 0;
+							for (let b = spec.bandStart; b <= spec.bandEnd; b++) bSum += bandLevels[b];
+							const octLvl = bSum / (spec.bandEnd - spec.bandStart + 1);
+							const pts = evalWingSkeleton(spec, wingOpen[w], octLvl, tSec);
+							const wAlpha = Math.min(1, 0.66 + wingOpen[w] * 0.26 + octLvl * 0.25);
+							drawArticulatedWing(glowCtx, -1, pts, spec.width, wAlpha, octLvl, smoothTreble, tSec, spec.phase);
+							drawArticulatedWing(glowCtx, 1, pts, spec.width, wAlpha, octLvl, smoothTreble, tSec, spec.phase);
+						}
+
+						// Single fast half-res Gaussian bloom pass
+						bloomCtx.clearRect(0, 0, bloomCanvas.width, bloomCanvas.height);
+						bloomCtx.imageSmoothingEnabled = true;
+						bloomCtx.imageSmoothingQuality = 'high';
+						bloomCtx.filter = `blur(${(2.6 + smoothEnergy * 1.8).toFixed(1)}px)`;
+						bloomCtx.drawImage(glowCanvas, 0, 0, bloomCanvas.width, bloomCanvas.height);
+						bloomCtx.filter = 'none';
+
+						ctx.save();
+						ctx.globalCompositeOperation = 'lighter';
+						ctx.imageSmoothingEnabled = true;
+						ctx.imageSmoothingQuality = 'high';
+						ctx.globalAlpha = Math.min(0.95, 0.68 + smoothEnergy * 0.3);
+						ctx.drawImage(bloomCanvas, 0, 0, W, H);
+						ctx.globalAlpha = 1;
+						ctx.drawImage(glowCanvas, 0, 0, W, H);
+						ctx.restore();
 					}
-					ctx.restore();
 				}
 			}
 
