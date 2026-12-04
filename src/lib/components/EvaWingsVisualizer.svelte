@@ -70,17 +70,19 @@
 		};
 	});
 
-	// Articulated 4-joint wing skeleton [P0, P1(shoulder), P2(elbow), P3(tip)] in local coords relative to (CX, WING_ROOT_Y)
-	// 3 exact End of Evangelion keyframes:
-	//   open  (1.0): Full sweeping articulated wings fanning edge-to-edge
-	//   mid   (0.5): Sharp geometric origami jackknife folding in on itself at every joint
-	//   lotus (0.0): Folded upward-fanning triangular crown petals hugging the Black Moon
+	// Articulated 4-joint angular wing skeleton [P0(root), P1(shoulder), P2(elbow), P3(tip)] relative to (CX, WING_ROOT_Y)
+	// 4 exact End of Evangelion keyframes matching the reference sequence:
+	//   lotus (0.00): Base state with NO sound (Img 4) — 6 sharp upward lotus petals fanning around the Black Moon
+	//   bug   (0.36): Midway insect/bug collapse (Img 3) — outer segments snap sharply inward & fold back over themselves
+	//   arch  (0.70): Angular spider-leg unfold (Img 2) — sharp mitered kinks plunging outward & downward
+	//   open  (1.00): Fully spread sweeping Wings of Light (Img 1) — blazing edge-to-edge across the sky
 	// Each of the 6 pairs is bound to its own logarithmic octave band (Sub-Bass -> Treble)
 	type Pt = [number, number];
 	interface ArticulatedWing {
-		open: [Pt, Pt, Pt, Pt];
-		mid: [Pt, Pt, Pt, Pt];
 		lotus: [Pt, Pt, Pt, Pt];
+		bug: [Pt, Pt, Pt, Pt];
+		arch: [Pt, Pt, Pt, Pt];
+		open: [Pt, Pt, Pt, Pt];
 		width: number;
 		bandStart: number;
 		bandEnd: number;
@@ -88,62 +90,68 @@
 	}
 
 	const WINGS: ArticulatedWing[] = [
-		// Pair 1 (topmost, hugs Black Moon & arches high — Sub-Bass)
+		// Pair 1 (topmost, hugs Black Moon — Sub-Bass)
 		{
-			open: [[4, -2], [38, -28], [94, -32], [146, -16]],
-			mid: [[3, -2], [22, -26], [62, -38], [52, -4]],
-			lotus: [[2, -2], [12, -24], [24, -40], [18, -12]],
-			width: 3.5,
+			lotus: [[2, -2], [7, -18], [13, -36], [5, -14]],
+			bug: [[3, -2], [22, -24], [44, -40], [28, -4]],
+			arch: [[5, -2], [38, -28], [76, -34], [112, -18]],
+			open: [[4, -2], [44, -28], [102, -32], [156, -15]],
+			width: 3.1,
 			bandStart: 0,
 			bandEnd: 3,
 			phase: 0.0
 		},
-		// Pair 2 (upper-mid sweeping wing — Bass)
+		// Pair 2 (upper-mid — Bass)
 		{
-			open: [[5, -1], [58, -22], [136, -18], [202, 6]],
-			mid: [[4, -1], [48, -22], [108, -22], [74, 16]],
-			lotus: [[3, -1], [24, -22], [44, -34], [26, -6]],
-			width: 4.1,
+			lotus: [[3, -2], [16, -20], [34, -40], [16, -14]],
+			bug: [[4, -2], [40, -28], [62, -30], [50, 4]],
+			arch: [[6, -1], [62, -22], [132, -20], [186, -4]],
+			open: [[5, -1], [64, -22], [142, -18], [208, 6]],
+			width: 3.5,
 			bandStart: 3,
 			bandEnd: 7,
 			phase: 0.65
 		},
-		// Pair 3 (grand outer sweeping wing reaching frame edges — Low-Mid)
+		// Pair 3 (grand outer sweeping wing — forms the wide boxy mantis/bug frame in Img 3 — Low-Mid)
 		{
-			open: [[6, 0], [74, -12], [168, 2], [236, 48]],
-			mid: [[5, 0], [78, -12], [132, -8], [106, 34]],
-			lotus: [[4, 0], [38, -16], [68, -28], [40, -2]],
-			width: 4.5,
+			lotus: [[4, -1], [32, -20], [66, -36], [34, -12]],
+			bug: [[5, -1], [68, -20], [118, -14], [102, 24]],
+			arch: [[7, 0], [80, -12], [162, -4], [220, 32]],
+			open: [[6, 0], [82, -12], [174, 2], [238, 46]],
+			width: 3.9,
 			bandStart: 7,
 			bandEnd: 12,
 			phase: 1.3
 		},
-		// Pair 4 (mid-lower sweeping wing — Mid / Vocals)
+		// Pair 4 (mid-lower sweeping wing — snaps sharply back inward in Img 3 — Mid / Vocals)
 		{
-			open: [[6, 1], [68, 0], [154, 18], [216, 64]],
-			mid: [[5, 1], [74, 6], [126, 22], [78, 36]],
-			lotus: [[4, 1], [46, -10], [82, -18], [46, 4]],
-			width: 4.1,
+			lotus: [[4, 0], [44, -16], [86, -28], [46, -8]],
+			bug: [[5, 0], [108, 16], [96, 24], [32, 6]],
+			arch: [[7, 1], [74, 2], [148, 14], [202, 58]],
+			open: [[6, 1], [72, 0], [158, 18], [218, 62]],
+			width: 3.6,
 			bandStart: 12,
 			bandEnd: 18,
 			phase: 1.95
 		},
-		// Pair 5 (lower sweeping wing — Upper-Mid)
+		// Pair 5 (lower sweeping wing — folds inward into lower-mid cage in Img 3 — Upper-Mid)
 		{
-			open: [[5, 2], [56, 12], [124, 32], [178, 68]],
-			mid: [[4, 2], [56, 18], [98, 36], [48, 30]],
-			lotus: [[4, 2], [52, -2], [92, -6], [52, 10]],
-			width: 3.6,
+			lotus: [[4, 1], [50, -10], [92, -14], [52, -2]],
+			bug: [[5, 1], [86, 22], [58, 12], [14, 12]],
+			arch: [[6, 2], [60, 14], [122, 30], [168, 72]],
+			open: [[5, 2], [58, 12], [126, 32], [180, 66]],
+			width: 3.2,
 			bandStart: 18,
 			bandEnd: 24,
 			phase: 2.6
 		},
-		// Pair 6 (innermost lower wing curving toward horizon — Presence / Treble)
+		// Pair 6 (bottommost horizontal crescent petal in Img 4 -> inner bug fold in Img 3 — Treble)
 		{
-			open: [[4, 3], [40, 20], [90, 42], [132, 68]],
-			mid: [[3, 3], [38, 22], [66, 36], [28, 24]],
-			lotus: [[3, 3], [54, 6], [102, 10], [56, 14]],
-			width: 3.2,
+			lotus: [[4, 2], [42, -5], [82, -4], [108, 4]],
+			bug: [[4, 2], [48, 18], [32, 22], [10, 2]],
+			arch: [[5, 3], [44, 22], [92, 42], [126, 78]],
+			open: [[4, 3], [42, 20], [92, 42], [134, 66]],
+			width: 2.9,
 			bandStart: 24,
 			bandEnd: 31,
 			phase: 3.25
@@ -160,21 +168,26 @@
 		bandLvl: number,
 		tSec: number
 	): [Pt, Pt, Pt, Pt] {
-		const clamped = Math.max(0, Math.min(1, openVal));
+		const c = Math.max(0, Math.min(1, openVal));
 		const pts: Pt[] = [];
 		for (let j = 0; j < 4; j++) {
 			let p: Pt;
-			if (clamped < 0.5) {
-				const u = clamped * 2;
+			if (c < 0.36) {
+				const u = c / 0.36;
 				const e = u * u * (3 - 2 * u);
-				p = lerpPt(wing.lotus[j], wing.mid[j], e);
+				p = lerpPt(wing.lotus[j], wing.bug[j], e);
+			} else if (c < 0.7) {
+				const u = (c - 0.36) / 0.34;
+				const e = u * u * (3 - 2 * u);
+				p = lerpPt(wing.bug[j], wing.arch[j], e);
 			} else {
-				const u = (clamped - 0.5) * 2;
+				const u = (c - 0.7) / 0.3;
 				const e = u * u * (3 - 2 * u);
-				p = lerpPt(wing.mid[j], wing.open[j], e);
+				p = lerpPt(wing.arch[j], wing.open[j], e);
 			}
-			if (j >= 1) {
-				const sway = Math.sin(tSec * 3.4 + wing.phase + j * 1.15) * (0.75 + bandLvl * 2.6) * (j / 3);
+			// Keep standby lotus razor-crisp; add subtle angular tremor only when audio drives the wing
+			if (j >= 1 && bandLvl > 0.02) {
+				const sway = Math.sin(tSec * 3.8 + wing.phase + j * 1.2) * (bandLvl * 2.2) * (j / 3);
 				p = [p[0], p[1] + sway];
 			}
 			pts.push(p);
@@ -183,8 +196,9 @@
 	}
 
 	/**
-	 * Draw one articulated fiery EoE Wing of Light with hollow ember interior, sharp mitered origami bends,
-	 * double vermilion-gold contours, AND crackling internal plasma filaments driven by live audio.
+	 * Draw one razor-sharp angular hollow-neon EoE Wing of Light (matching Images 1-4):
+	 * straight mitered polygonal rails, dark hollow ember core, fiery vermilion-gold double edges,
+	 * and crackling internal plasma veins when energized.
 	 */
 	function drawArticulatedWing(
 		ctx: CanvasRenderingContext2D,
@@ -198,20 +212,50 @@
 		phase: number
 	) {
 		const wPts: Pt[] = pts.map(([x, y]) => [CX + side * x, WING_ROOT_Y + y]);
-		const wScale = width * (0.76 + bandLvl * 0.42);
+		const wScale = width * (0.68 + bandLvl * 0.36);
 
+		// Build crisp mitered upper & lower rails for sharp insect-like angular bends
 		const upper: Pt[] = [];
 		const lower: Pt[] = [];
-		const widths = [0.22, 0.96, 0.68, 0.04];
+		const widths = [0.28, 0.74, 0.56, 0.06];
 
 		for (let i = 0; i < 4; i++) {
 			const prev = wPts[Math.max(0, i - 1)];
 			const next = wPts[Math.min(3, i + 1)];
-			const dx = next[0] - prev[0];
-			const dy = next[1] - prev[1];
-			const len = Math.max(0.001, Math.hypot(dx, dy));
-			const px = -dy / len;
-			const py = dx / len;
+			let px: number;
+			let py: number;
+			if (i === 0 || i === 3) {
+				const dx = next[0] - prev[0];
+				const dy = next[1] - prev[1];
+				const len = Math.max(0.001, Math.hypot(dx, dy));
+				px = -dy / len;
+				py = dx / len;
+			} else {
+				// True angular miter bisector so acute bug-folds stay razor-sharp without pinching
+				const d1x = wPts[i][0] - prev[0];
+				const d1y = wPts[i][1] - prev[1];
+				const l1 = Math.max(0.001, Math.hypot(d1x, d1y));
+				const n1x = -d1y / l1;
+				const n1y = d1x / l1;
+
+				const d2x = next[0] - wPts[i][0];
+				const d2y = next[1] - wPts[i][1];
+				const l2 = Math.max(0.001, Math.hypot(d2x, d2y));
+				const n2x = -d2y / l2;
+				const n2y = d2x / l2;
+
+				const bx = n1x + n2x;
+				const by = n1y + n2y;
+				const bl = Math.hypot(bx, by);
+				if (bl < 0.25) {
+					px = n1x;
+					py = n1y;
+				} else {
+					const miterScale = Math.min(1.6, 1 / Math.max(0.45, (bx * n1x + by * n1y) / bl));
+					px = (bx / bl) * miterScale;
+					py = (by / bl) * miterScale;
+				}
+			}
 			const half = wScale * widths[i];
 			upper.push([wPts[i][0] + px * half, wPts[i][1] + py * half]);
 			lower.push([wPts[i][0] - px * half, wPts[i][1] - py * half]);
@@ -227,32 +271,32 @@
 		ctx.lineTo(lower[0][0], lower[0][1]);
 		ctx.closePath();
 
-		// 1) Translucent dark crimson interior so crossing origami folds remain crisp
-		ctx.fillStyle = `rgba(98, 12, 4, ${(alpha * (0.42 + bandLvl * 0.16)).toFixed(3)})`;
+		// 1) Dark hollow obsidian-crimson core so crossing angular bug-folds stay crisp & hollow like neon glass
+		ctx.fillStyle = `rgba(62, 6, 2, ${(alpha * (0.34 + bandLvl * 0.14)).toFixed(3)})`;
 		ctx.fill();
 
 		// 2) Wide molten crimson outer neon bloom
 		ctx.lineJoin = 'miter';
-		ctx.miterLimit = 3;
-		ctx.strokeStyle = `rgba(226, 22, 6, ${(alpha * 0.5).toFixed(3)})`;
-		ctx.lineWidth = 4.0 + bandLvl * 2.2;
+		ctx.miterLimit = 4;
+		ctx.strokeStyle = `rgba(228, 22, 6, ${(alpha * 0.5).toFixed(3)})`;
+		ctx.lineWidth = 3.4 + bandLvl * 1.9;
 		ctx.stroke();
 
-		// 3) Vivid vermilion-orange outer wing contour
-		ctx.strokeStyle = `rgba(255, 78, 14, ${(alpha * 0.98).toFixed(3)})`;
-		ctx.lineWidth = 1.55 + bandLvl * 0.55;
+		// 3) Vivid vermilion-orange razor neon tube outline
+		ctx.strokeStyle = `rgba(255, 74, 14, ${(alpha * 0.98).toFixed(3)})`;
+		ctx.lineWidth = 1.35 + bandLvl * 0.45;
 		ctx.stroke();
 
-		// 4) Incandescent golden-amber razor inner edge
-		ctx.strokeStyle = `rgba(255, 222, 92, ${(alpha * (0.76 + bandLvl * 0.24)).toFixed(3)})`;
-		ctx.lineWidth = 0.65;
+		// 4) Incandescent golden-amber crisp inner filament edge
+		ctx.strokeStyle = `rgba(255, 224, 98, ${(alpha * (0.78 + bandLvl * 0.22)).toFixed(3)})`;
+		ctx.lineWidth = 0.58;
 		ctx.stroke();
 
-		// 5) Organic crackling molten-gold plasma veins branching through the 3 articulated wing segments
-		const veinAlpha = alpha * (0.45 + bandLvl * 0.52);
-		if (veinAlpha > 0.12) {
-			ctx.strokeStyle = `rgba(255, 238, 132, ${Math.min(1, veinAlpha).toFixed(3)})`;
-			ctx.lineWidth = 0.55 + bandLvl * 0.45;
+		// 5) Organic crackling molten-gold plasma veins along the 3 straight angular segments when energized
+		const veinAlpha = alpha * (0.28 + bandLvl * 0.68);
+		if (veinAlpha > 0.14 && bandLvl > 0.08) {
+			ctx.strokeStyle = `rgba(255, 240, 142, ${Math.min(1, veinAlpha).toFixed(3)})`;
+			ctx.lineWidth = 0.5 + bandLvl * 0.42;
 			ctx.beginPath();
 			const subSteps = 4;
 			for (let seg = 0; seg < 3; seg++) {
@@ -263,7 +307,7 @@
 				const len = Math.max(0.001, Math.hypot(dx, dy));
 				const nx = -dy / len;
 				const ny = dx / len;
-				const segW = wScale * ((widths[seg] + widths[seg + 1]) * 0.5) * 0.48;
+				const segW = wScale * ((widths[seg] + widths[seg + 1]) * 0.5) * 0.45;
 
 				for (let k = 0; k <= subSteps; k++) {
 					const u = k / subSteps;
@@ -272,7 +316,7 @@
 						Math.sin(tSec * (9.5 + treble * 6) + phase * 2.3 + seg * 3.7 + k * 2.1) *
 						segW *
 						env *
-						(0.65 + bandLvl * 0.75);
+						(0.55 + bandLvl * 0.75);
 					const px = a[0] + dx * u + nx * jitter;
 					const py = a[1] + dy * u + ny * jitter;
 					if (seg === 0 && k === 0) ctx.moveTo(px, py);
@@ -283,11 +327,11 @@
 
 			// Hot white-gold spark flare at shoulder & elbow articulation joints on loud hits
 			if (bandLvl > 0.42) {
-				const jAlpha = Math.min(0.85, (bandLvl - 0.35) * 1.15);
-				ctx.fillStyle = `rgba(255, 246, 198, ${jAlpha.toFixed(3)})`;
+				const jAlpha = Math.min(0.88, (bandLvl - 0.35) * 1.15);
+				ctx.fillStyle = `rgba(255, 248, 204, ${jAlpha.toFixed(3)})`;
 				for (let j = 1; j <= 2; j++) {
 					ctx.beginPath();
-					ctx.arc(wPts[j][0], wPts[j][1], 1.1 + bandLvl * 1.2, 0, Math.PI * 2);
+					ctx.arc(wPts[j][0], wPts[j][1], 1.0 + bandLvl * 1.15, 0, Math.PI * 2);
 					ctx.fill();
 				}
 			}
@@ -433,75 +477,138 @@
 		ctx.restore();
 	}
 
-	/** Draw refined Lilith / Giant Rei silhouette standing at the planetary horizon crest */
+	/** Draw closer, anatomically sculpted Gainax cel-shaded Lilith standing at the planetary horizon crest (Img 1) */
 	function drawLilithFigure(ctx: CanvasRenderingContext2D, energy: number, resonance: number) {
 		const fx = CX;
-		const fy = 112;
+		const fy = 114;
 		ctx.save();
 
-		// Radiant crimson-rose LCL aura & subtle teal-white ascension beam behind figure
-		const aura = ctx.createRadialGradient(fx, fy + 1, 2, fx, fy + 1, 22 + energy * 8);
-		aura.addColorStop(0, `rgba(198, 56, 78, ${(0.7 + energy * 0.25).toFixed(3)})`);
-		aura.addColorStop(0.55, `rgba(140, 32, 56, ${(0.35 + resonance * 0.2).toFixed(3)})`);
-		aura.addColorStop(1, 'rgba(182, 54, 72, 0)');
-		ctx.fillStyle = aura;
+		// 1) Iconic rose-crimson LCL splash / hip wings flanking her waist & submerged thighs (matching Img 1)
+		const lclGrad = ctx.createRadialGradient(fx, fy + 4, 4, fx, fy + 4, 28 + energy * 8);
+		lclGrad.addColorStop(0, `rgba(186, 48, 72, ${(0.82 + energy * 0.16).toFixed(3)})`);
+		lclGrad.addColorStop(0.55, `rgba(154, 34, 58, ${(0.52 + resonance * 0.22).toFixed(3)})`);
+		lclGrad.addColorStop(1, 'rgba(140, 26, 52, 0)');
+		ctx.fillStyle = lclGrad;
 		ctx.beginPath();
-		ctx.ellipse(fx, fy + 1, 22 + energy * 8, 11 + energy * 4, 0, 0, Math.PI * 2);
+		ctx.ellipse(fx, fy + 4, 28 + energy * 8, 12 + energy * 4, 0, 0, Math.PI * 2);
 		ctx.fill();
 
-		// Delicate luminous rim halo behind head & outstretched arms
-		if (energy > 0.12) {
+		// Feathered crimson hip-wing splashes billowing out from either side of her hips
+		ctx.fillStyle = `rgba(176, 42, 68, ${(0.76 + energy * 0.18).toFixed(3)})`;
+		for (const side of [-1, 1]) {
+			ctx.beginPath();
+			ctx.moveTo(fx + side * 4.5, fy + 1.5);
+			ctx.quadraticCurveTo(fx + side * 14, fy - 4.5, fx + side * 21.5, fy + 1.5);
+			ctx.quadraticCurveTo(fx + side * 23.5, fy + 7.5, fx + side * 16.5, fy + 10.5);
+			ctx.quadraticCurveTo(fx + side * 10.5, fy + 11.2, fx + side * 5.2, fy + 8.5);
+			ctx.closePath();
+			ctx.fill();
+		}
+
+		// Subtle luminous rim halo behind head & outstretched arms on loud surges
+		if (energy > 0.1) {
 			ctx.save();
 			ctx.globalCompositeOperation = 'lighter';
-			const halo = ctx.createRadialGradient(fx, fy - 16, 1, fx, fy - 14, 18 + energy * 10);
-			halo.addColorStop(0, `rgba(210, 255, 248, ${(energy * 0.36).toFixed(3)})`);
+			const halo = ctx.createRadialGradient(fx, fy - 18, 2, fx, fy - 16, 24 + energy * 12);
+			halo.addColorStop(0, `rgba(214, 255, 248, ${(energy * 0.34).toFixed(3)})`);
 			halo.addColorStop(0.6, `rgba(255, 168, 184, ${(energy * 0.16).toFixed(3)})`);
 			halo.addColorStop(1, 'rgba(255, 100, 120, 0)');
 			ctx.fillStyle = halo;
 			ctx.beginPath();
-			ctx.arc(fx, fy - 14, 18 + energy * 10, 0, Math.PI * 2);
+			ctx.arc(fx, fy - 16, 24 + energy * 12, 0, Math.PI * 2);
 			ctx.fill();
 			ctx.restore();
 		}
 
-		// Porcelain-rose alabaster body with graceful anatomical curves
-		ctx.fillStyle = `rgba(238, 212, 210, ${(0.84 + energy * 0.14).toFixed(3)})`;
-		ctx.strokeStyle = 'rgba(66, 36, 48, 0.72)';
-		ctx.lineWidth = 0.55;
+		// Warm Gainax porcelain-alabaster skin -> rose-plum horizon shading gradient
+		const bodyGrad = ctx.createLinearGradient(fx, fy - 35, fx, fy + 18);
+		bodyGrad.addColorStop(0.0, `rgba(244, 224, 220, ${(0.92 + energy * 0.08).toFixed(3)})`);
+		bodyGrad.addColorStop(0.55, `rgba(226, 188, 188, ${(0.9 + energy * 0.08).toFixed(3)})`);
+		bodyGrad.addColorStop(0.84, 'rgba(168, 128, 136, 0.85)');
+		bodyGrad.addColorStop(1.0, 'rgba(66, 98, 108, 0.72)');
+		ctx.fillStyle = bodyGrad;
+		ctx.strokeStyle = 'rgba(64, 34, 46, 0.78)';
+		ctx.lineWidth = 0.62;
 
-		// Flowing pale-blue/lavender hair silhouette framing head
+		// 2) Full anatomically sculpted Lilith silhouette (~1.45x scale, head y=78 -> submerged thighs y=132)
 		ctx.beginPath();
-		ctx.arc(fx, fy - 22.2, 3.1, 0, Math.PI * 2);
-		ctx.fill();
-		ctx.stroke();
-
-		// Smooth torso, raised outstretched arms, waist, hips, and legs descending into the teal sea
-		ctx.beginPath();
-		ctx.moveTo(fx - 1.5, fy - 19.2);
-		ctx.quadraticCurveTo(fx - 3.6, fy - 17.8, fx - 14.8, fy - 7.4);
-		ctx.lineTo(fx - 13.5, fy - 5.9);
-		ctx.quadraticCurveTo(fx - 6.2, fy - 11.4, fx - 3.3, fy - 13.6);
-		ctx.quadraticCurveTo(fx - 2.6, fy - 8.5, fx - 3.7, fy - 3.2);
-		ctx.quadraticCurveTo(fx - 4.7, fy + 2.5, fx - 4.4, fy + 10.2);
-		ctx.lineTo(fx - 1.7, fy + 10.2);
-		ctx.quadraticCurveTo(fx - 1.2, fy + 4.0, fx - 0.6, fy + 0.6);
-		ctx.lineTo(fx + 0.6, fy + 0.6);
-		ctx.quadraticCurveTo(fx + 1.2, fy + 4.0, fx + 1.7, fy + 10.2);
-		ctx.lineTo(fx + 4.4, fy + 10.2);
-		ctx.quadraticCurveTo(fx + 4.7, fy + 2.5, fx + 3.7, fy - 3.2);
-		ctx.quadraticCurveTo(fx + 2.6, fy - 8.5, fx + 3.3, fy - 13.6);
-		ctx.quadraticCurveTo(fx + 6.2, fy - 11.4, fx + 13.5, fy - 5.9);
-		ctx.lineTo(fx + 14.8, fy - 7.4);
-		ctx.quadraticCurveTo(fx + 3.6, fy - 17.8, fx + 1.5, fy - 19.2);
+		// Top hairline -> chin-length flowing pale bob hair (right half)
+		ctx.moveTo(fx, fy - 34.8);
+		ctx.quadraticCurveTo(fx + 4.2, fy - 34.6, fx + 4.4, fy - 29.8);
+		ctx.quadraticCurveTo(fx + 3.2, fy - 27.6, fx + 2.0, fy - 27.0);
+		// Slender neck -> right shoulder -> outstretched arm (~48 deg) -> open hand
+		ctx.lineTo(fx + 2.1, fy - 25.4);
+		ctx.quadraticCurveTo(fx + 5.2, fy - 24.4, fx + 8.0, fy - 21.6);
+		ctx.lineTo(fx + 14.5, fy - 15.2);
+		ctx.lineTo(fx + 21.8, fy - 9.0);
+		// Delicate open fingers
+		ctx.lineTo(fx + 22.8, fy - 7.4);
+		ctx.lineTo(fx + 21.0, fy - 6.9);
+		ctx.lineTo(fx + 19.6, fy - 7.5);
+		// Forearm underside -> elbow -> torso side -> narrow waist
+		ctx.lineTo(fx + 13.0, fy - 13.0);
+		ctx.lineTo(fx + 6.4, fy - 18.6);
+		ctx.quadraticCurveTo(fx + 5.2, fy - 19.6, fx + 4.8, fy - 17.5);
+		ctx.quadraticCurveTo(fx + 4.2, fy - 12.2, fx + 3.8, fy - 8.2);
+		// Sculpted curved right hip & slender leg plunging into the teal sea
+		ctx.quadraticCurveTo(fx + 7.2, fy - 1.8, fx + 7.0, fy + 6.4);
+		ctx.quadraticCurveTo(fx + 6.6, fy + 13.0, fx + 5.2, fy + 18.2);
+		ctx.lineTo(fx + 2.2, fy + 18.2);
+		ctx.quadraticCurveTo(fx + 1.5, fy + 9.2, fx + 0.65, fy + 3.4);
+		// Inner thigh apex -> left leg -> left hip
+		ctx.lineTo(fx - 0.65, fy + 3.4);
+		ctx.quadraticCurveTo(fx - 1.5, fy + 9.2, fx - 2.2, fy + 18.2);
+		ctx.lineTo(fx - 5.2, fy + 18.2);
+		ctx.quadraticCurveTo(fx - 6.6, fy + 13.0, fx - 7.0, fy + 6.4);
+		ctx.quadraticCurveTo(fx - 7.2, fy - 1.8, fx - 3.8, fy - 8.2);
+		// Left waist -> torso -> outstretched left arm -> open hand
+		ctx.quadraticCurveTo(fx - 4.2, fy - 12.2, fx - 4.8, fy - 17.5);
+		ctx.quadraticCurveTo(fx - 5.2, fy - 19.6, fx - 6.4, fy - 18.6);
+		ctx.lineTo(fx - 13.0, fy - 13.0);
+		ctx.lineTo(fx - 19.6, fy - 7.5);
+		ctx.lineTo(fx - 21.0, fy - 6.9);
+		ctx.lineTo(fx - 22.8, fy - 7.4);
+		ctx.lineTo(fx - 21.8, fy - 9.0);
+		ctx.lineTo(fx - 14.5, fy - 15.2);
+		ctx.lineTo(fx - 8.0, fy - 21.6);
+		// Left shoulder -> slender neck -> bob hair -> top of head
+		ctx.quadraticCurveTo(fx - 5.2, fy - 24.4, fx - 2.1, fy - 25.4);
+		ctx.lineTo(fx - 2.0, fy - 27.0);
+		ctx.quadraticCurveTo(fx - 3.2, fy - 27.6, fx - 4.4, fy - 29.8);
+		ctx.quadraticCurveTo(fx - 4.2, fy - 34.6, fx, fy - 34.8);
 		ctx.closePath();
 		ctx.fill();
 		ctx.stroke();
 
-		// Iconic dark chest cavity / Chamber of Guf core mark
-		ctx.fillStyle = 'rgba(42, 22, 32, 0.9)';
+		// 3) Submerged dark-teal lower thighs blending cleanly into the Anti-A.T. Field shadow column
+		ctx.fillStyle = 'rgba(26, 86, 98, 0.78)';
+		for (const side of [-1, 1]) {
+			ctx.beginPath();
+			ctx.moveTo(fx + side * 6.5, fy + 7.2);
+			ctx.quadraticCurveTo(fx + side * 6.2, fy + 13.2, fx + side * 5.1, fy + 18.2);
+			ctx.lineTo(fx + side * 2.2, fy + 18.2);
+			ctx.quadraticCurveTo(fx + side * 1.4, fy + 11.8, fx + side * 1.0, fy + 7.2);
+			ctx.closePath();
+			ctx.fill();
+		}
+
+		// 4) Subtle collarbone & ribcage cel shading
+		ctx.strokeStyle = 'rgba(132, 92, 102, 0.45)';
+		ctx.lineWidth = 0.48;
 		ctx.beginPath();
-		ctx.arc(fx, fy - 15.2, 1.55, 0, Math.PI * 2);
+		ctx.moveTo(fx - 3.4, fy - 23.0);
+		ctx.quadraticCurveTo(fx, fy - 22.1, fx + 3.4, fy - 23.0);
+		ctx.stroke();
+
+		// 5) Iconic dark obsidian Chamber of Guf chest cavity centered beneath collarbones
+		ctx.fillStyle = 'rgba(34, 18, 28, 0.94)';
+		ctx.strokeStyle = 'rgba(220, 178, 178, 0.42)';
+		ctx.lineWidth = 0.45;
+		ctx.beginPath();
+		ctx.arc(fx, fy - 20.6, 2.05, 0, Math.PI * 2);
 		ctx.fill();
+		ctx.stroke();
+
 		ctx.restore();
 	}
 
@@ -671,8 +778,8 @@
 		const bandCooldown = new Float32Array(32);
 		// 16 symmetric horizon spectral cross-surge bins (mirrored left & right from center)
 		const horizonBins = new Float32Array(16);
-		// Per-wing-pair origami open state (0 = lotus, 0.5 = jackknife fold, 1 = sweeping open)
-		const wingOpen = new Float32Array(WINGS.length).fill(0.06);
+		// Per-wing-pair origami open state (0.0 = Img 4 lotus crown base state with no sound -> 0.36 = Img 3 bug fold -> 0.70 = Img 2 arch -> 1.0 = Img 1 full open)
+		const wingOpen = new Float32Array(WINGS.length).fill(0);
 		let smoothEnergy = 0;
 		let smoothBass = 0;
 		let smoothTreble = 0;
@@ -821,17 +928,18 @@
 			const resTarget = live ? Math.min(1, smoothEnergy * 1.45) : 0;
 			resonance += (resTarget - resonance) * Math.min(1, dt * (resTarget > resonance ? 0.55 : 0.35));
 
-			// Independent 6-octave spectral articulation for the 6 pairs of origami Wings of Light:
-			// Each pair opens/folds primarily from its own octave band so you see the spectrum dance across all 12 wings!
+			// Independent 6-octave spectral articulation for the 6 pairs of angular Wings of Light:
+			// Base state with NO sound -> 0.0 (Img 4 lotus petal crown); collapses through Img 3 bug-fold & Img 2 arch -> Img 1 open
 			for (let w = 0; w < WINGS.length; w++) {
 				const spec = WINGS[w];
 				let bSum = 0;
 				for (let b = spec.bandStart; b <= spec.bandEnd; b++) bSum += bandLevels[b];
 				const octLvl = bSum / (spec.bandEnd - spec.bandStart + 1);
-				const targetOpen = live
-					? Math.min(1, Math.pow(octLvl * 0.88 + smoothEnergy * 0.58 + curBass * 0.16, 0.86))
-					: 0.05 + 0.04 * Math.sin(tSec * 1.1 + spec.phase);
-				const rate = targetOpen > wingOpen[w] ? 9.5 : 3.2;
+				const targetOpen =
+					live && frameEnergy > 0.015
+						? Math.min(1, Math.pow(octLvl * 0.88 + smoothEnergy * 0.58 + curBass * 0.16, 0.86))
+						: 0;
+				const rate = targetOpen > wingOpen[w] ? 9.5 : 3.4;
 				wingOpen[w] += (targetOpen - wingOpen[w]) * Math.min(1, dt * rate);
 			}
 
