@@ -23,11 +23,11 @@
 	const W = 460;
 	const H = 236;
 	const CX = W * 0.5;
-	const DOME_CY = H * 2.15;
-	const DOME_R = H * 1.69;
-	const MOON_Y = 18;
-	const MOON_R = 11;
-	const WING_ROOT_Y = 47;
+	const DOME_CY = H * 2.02;
+	const DOME_R = H * 1.62;
+	const MOON_Y = 21;
+	const MOON_R = 13.5;
+	const WING_ROOT_Y = 44;
 
 	let canvasEl = $state<HTMLCanvasElement | null>(null);
 	let isPlaying = $state(false);
@@ -70,104 +70,105 @@
 		};
 	});
 
-	// Articulated 4-joint angular wing skeleton [P0(root), P1(shoulder), P2(elbow), P3(tip)] relative to (CX, WING_ROOT_Y)
-	// 5 exact End of Evangelion keyframes matching the full collapse sequence (Img 10 -> Img 9/8 -> Img 6/5 -> Img 4/3 -> Img 2/1):
-	//   lotus  (0.00): Base state with NO sound (Img 10) — clean 6-petal upright lotus crown around Moon
-	//   box    (0.22): Bug-box snap (Img 8/9) — tall shark-fin spikes pointing up & wide lower cradle
-	//   pincer (0.48): Insect pincer collapse (Img 5/6) — outer arms drop along edges & hook inward
-	//   arch   (0.74): Spider-leg unfold (Img 3/4) — angular limbs sweeping outward & downward
-	//   open   (1.00): Fully spread Wings of Light (Img 1/2) — grand celestial span edge-to-edge
-	// Each of the 6 pairs is bound to its own logarithmic octave band (Sub-Bass -> Treble)
+	// True 3-segment Forward Kinematics (FK) wing skeleton [P0(root), P1(shoulder), P2(elbow), P3(tip)]
+	// Constant rigid segment lengths [L1, L2, L3] with joint angles [shoulder, elbowBend, wristBend] (in degrees)
+	// Smoothly rotates from:
+	//   lotus (0.00): Base state with NO sound (Img 10) — 6 sharp upward lotus petals folded flat back on themselves
+	//   bug   (0.45): Midway insect/bug collapse (Imgs 5–9) — elbows plunge down & wrists curl sharply inward like spider legs
+	//   open  (1.00): Fully spread sweeping Wings of Light (Imgs 2–3) — extended edge-to-edge across the sky
 	type Pt = [number, number];
+	type Angles = [number, number, number]; // [shoulderDeg, elbowBendDeg, wristBendDeg]
 	interface ArticulatedWing {
-		lotus: [Pt, Pt, Pt, Pt];
-		box: [Pt, Pt, Pt, Pt];
-		pincer: [Pt, Pt, Pt, Pt];
-		arch: [Pt, Pt, Pt, Pt];
-		open: [Pt, Pt, Pt, Pt];
+		root: Pt;
+		lengths: [number, number, number];
+		lotus: Angles;
+		bug: Angles;
+		open: Angles;
 		width: number;
 		bandStart: number;
 		bandEnd: number;
 		phase: number;
 	}
 
+	const DEG2RAD = Math.PI / 180;
+
 	const WINGS: ArticulatedWing[] = [
-		// Pair 1 (innermost top spike beside Black Moon — Sub-Bass)
+		// Pair 1 (topmost, hugs Black Moon — Sub-Bass)
 		{
-			lotus: [[3, -2], [11, -24], [19, -43], [12, -16]],
-			box: [[3, -2], [20, -24], [38, -40], [18, -2]],
-			pincer: [[3, -2], [28, -28], [76, -34], [62, -6]],
-			arch: [[4, -2], [38, -28], [88, -34], [134, -18]],
-			open: [[4, -2], [44, -29], [104, -34], [160, -14]],
-			width: 0.92,
+			root: [3, -2],
+			lengths: [44, 42, 34],
+			lotus: [-78, 174, 4],
+			bug: [-58, 128, 72],
+			open: [-36, 22, 22],
+			width: 3.1,
 			bandStart: 0,
 			bandEnd: 3,
 			phase: 0.0
 		},
-		// Pair 2 (upper-mid wing with split feather fork when open — Bass)
+		// Pair 2 (upper-mid — Bass)
 		{
-			lotus: [[4, -2], [22, -23], [43, -41], [21, -12]],
-			box: [[4, -2], [44, -26], [68, -42], [46, 6]],
-			pincer: [[4, -1], [52, -24], [114, -28], [102, 8]],
-			arch: [[5, -1], [60, -22], [130, -18], [190, -2]],
-			open: [[5, -1], [66, -22], [146, -18], [212, 8]],
-			width: 1.0,
+			root: [4, -2],
+			lengths: [58, 54, 46],
+			lotus: [-64, 174, 4],
+			bug: [-44, 122, 82],
+			open: [-22, 18, 22],
+			width: 3.5,
 			bandStart: 3,
 			bandEnd: 7,
 			phase: 0.65
 		},
-		// Pair 3 (grand outer sweeping wing reaching frame edges — Low-Mid)
+		// Pair 3 (grand outer sweeping wing — Low-Mid)
 		{
-			lotus: [[5, -1], [35, -19], [70, -35], [32, -8]],
-			box: [[5, -1], [72, -22], [112, -32], [86, 18]],
-			pincer: [[5, -1], [74, -18], [156, -20], [148, 24]],
-			arch: [[6, 0], [78, -12], [168, -2], [222, 32]],
-			open: [[6, 0], [84, -12], [178, 2], [238, 50]],
-			width: 1.08,
+			root: [5, -1],
+			lengths: [72, 68, 58],
+			lotus: [-49, 174, 4],
+			bug: [-26, 114, 92],
+			open: [-10, 18, 26],
+			width: 3.9,
 			bandStart: 7,
 			bandEnd: 12,
 			phase: 1.3
 		},
 		// Pair 4 (mid-lower sweeping wing — Mid / Vocals)
 		{
-			lotus: [[6, -1], [48, -14], [98, -28], [46, -4]],
-			box: [[6, -1], [96, -14], [144, -18], [124, 28]],
-			pincer: [[6, 0], [88, -10], [176, -2], [164, 48]],
-			arch: [[6, 1], [74, 2], [156, 16], [208, 56]],
-			open: [[6, 1], [74, 0], [160, 18], [220, 62]],
-			width: 1.02,
+			root: [5, 0],
+			lengths: [68, 62, 52],
+			lotus: [-35, 174, 4],
+			bug: [-12, 108, 96],
+			open: [2, 18, 26],
+			width: 3.6,
 			bandStart: 12,
 			bandEnd: 18,
 			phase: 1.95
 		},
 		// Pair 5 (lower sweeping wing — Upper-Mid)
 		{
-			lotus: [[6, 0], [52, -7], [106, -15], [56, 0]],
-			box: [[6, 0], [88, 4], [140, 12], [68, 32]],
-			pincer: [[6, 1], [76, 6], [158, 26], [112, 58]],
-			arch: [[5, 2], [60, 14], [130, 32], [172, 68]],
-			open: [[5, 2], [58, 12], [128, 32], [182, 64]],
-			width: 0.94,
+			root: [4, 1],
+			lengths: [58, 52, 44],
+			lotus: [-21, 174, 4],
+			bug: [4, 104, 96],
+			open: [14, 16, 24],
+			width: 3.2,
 			bandStart: 18,
 			bandEnd: 24,
 			phase: 2.6
 		},
-		// Pair 6 (bottommost horizontal blade in Img 10 -> inner cradle jaw in Img 8/9 -> lower sweep in Img 1 — Treble)
+		// Pair 6 (bottommost horizontal crescent petal in Img 10 -> inner bug leg -> lower sweep — Treble)
 		{
-			lotus: [[6, 1], [46, -3], [88, -1], [118, 3]],
-			box: [[6, 1], [68, 18], [118, 34], [32, 20]],
-			pincer: [[5, 2], [60, 14], [128, 44], [54, 52]],
-			arch: [[4, 3], [44, 20], [98, 44], [132, 74]],
-			open: [[4, 3], [42, 20], [94, 42], [136, 62]],
-			width: 0.88,
+			root: [4, 2],
+			lengths: [46, 42, 34],
+			lotus: [-6, 174, 4],
+			bug: [20, 102, 92],
+			open: [26, 14, 22],
+			width: 2.9,
 			bandStart: 24,
 			bandEnd: 31,
 			phase: 3.25
 		}
 	];
 
-	function lerpPt(a: Pt, b: Pt, t: number): Pt {
-		return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+	function lerpNum(a: number, b: number, t: number): number {
+		return a + (b - a) * t;
 	}
 
 	function evalWingSkeleton(
@@ -177,125 +178,178 @@
 		tSec: number
 	): [Pt, Pt, Pt, Pt] {
 		const c = Math.max(0, Math.min(1, openVal));
-		const pts: Pt[] = [];
-		for (let j = 0; j < 4; j++) {
-			let p: Pt;
-			if (c < 0.22) {
-				const u = c / 0.22;
-				const e = u * u * (3 - 2 * u);
-				p = lerpPt(wing.lotus[j], wing.box[j], e);
-			} else if (c < 0.48) {
-				const u = (c - 0.22) / 0.26;
-				const e = u * u * (3 - 2 * u);
-				p = lerpPt(wing.box[j], wing.pincer[j], e);
-			} else if (c < 0.74) {
-				const u = (c - 0.48) / 0.26;
-				const e = u * u * (3 - 2 * u);
-				p = lerpPt(wing.pincer[j], wing.arch[j], e);
-			} else {
-				const u = (c - 0.74) / 0.26;
-				const e = u * u * (3 - 2 * u);
-				p = lerpPt(wing.arch[j], wing.open[j], e);
-			}
-			// Keep standby lotus razor-still; add organic pulse tremor only when audio animates the wing
-			if (j >= 1 && bandLvl > 0.03) {
-				const sway = Math.sin(tSec * 3.6 + wing.phase + j * 1.2) * (bandLvl * 2.0) * (j / 3);
-				p = [p[0], p[1] + sway];
-			}
-			pts.push(p);
+		let a0: number;
+		let b1: number;
+		let b2: number;
+		if (c < 0.45) {
+			const u = c / 0.45;
+			const e = u * u * (3 - 2 * u);
+			a0 = lerpNum(wing.lotus[0], wing.bug[0], e);
+			b1 = lerpNum(wing.lotus[1], wing.bug[1], e);
+			b2 = lerpNum(wing.lotus[2], wing.bug[2], e);
+		} else {
+			const u = (c - 0.45) / 0.55;
+			const e = u * u * (3 - 2 * u);
+			a0 = lerpNum(wing.bug[0], wing.open[0], e);
+			b1 = lerpNum(wing.bug[1], wing.open[1], e);
+			b2 = lerpNum(wing.bug[2], wing.open[2], e);
 		}
-		return pts as [Pt, Pt, Pt, Pt];
+
+		// Subtle organic angular tremor only when audio is active
+		const tremor = bandLvl > 0.02 ? Math.sin(tSec * 3.8 + wing.phase) * bandLvl * 2.4 : 0;
+		const r0 = (a0 + tremor) * DEG2RAD;
+		const r1 = r0 + (b1 - tremor * 0.6) * DEG2RAD;
+		const r2 = r1 + b2 * DEG2RAD;
+
+		const [L1, L2, L3] = wing.lengths;
+		const p0: Pt = [wing.root[0], wing.root[1]];
+		const p1: Pt = [p0[0] + Math.cos(r0) * L1, p0[1] + Math.sin(r0) * L1];
+		const p2: Pt = [p1[0] + Math.cos(r1) * L2, p1[1] + Math.sin(r1) * L2];
+		const p3: Pt = [p2[0] + Math.cos(r2) * L3, p2[1] + Math.sin(r2) * L3];
+		return [p0, p1, p2, p3];
 	}
 
 	/**
-	 * Draw one razor-sharp hollow double-rail EoE Wing of Light (matching Images 2-10):
-	 * pure fiery crimson-scarlet rails with a dark hollow trench (zero self-intersecting polygon twists
-	 * and zero yellow blowout when wings cross!), plus subtle split-barb fork when open.
+	 * Draw one razor-sharp angular hollow-neon EoE Wing of Light (matching Images 1-4):
+	 * straight mitered polygonal rails, dark hollow ember core, fiery vermilion-gold double edges,
+	 * and crackling internal plasma veins when energized.
 	 */
 	function drawArticulatedWing(
 		ctx: CanvasRenderingContext2D,
 		side: -1 | 1,
 		pts: [Pt, Pt, Pt, Pt],
-		wingIdx: number,
-		widthScale: number,
+		width: number,
 		alpha: number,
-		openVal: number,
 		bandLvl: number,
+		treble: number,
 		tSec: number,
 		phase: number
 	) {
 		const wPts: Pt[] = pts.map(([x, y]) => [CX + side * x, WING_ROOT_Y + y]);
+		const wScale = width * (0.68 + bandLvl * 0.36);
 
-		const tracePath = () => {
-			ctx.beginPath();
-			ctx.moveTo(wPts[0][0], wPts[0][1]);
-			ctx.lineTo(wPts[1][0], wPts[1][1]);
-			ctx.lineTo(wPts[2][0], wPts[2][1]);
-			ctx.lineTo(wPts[3][0], wPts[3][1]);
-		};
+		// Build crisp mitered upper & lower rails for sharp insect-like angular bends
+		const upper: Pt[] = [];
+		const lower: Pt[] = [];
+		const widths = [0.28, 0.74, 0.56, 0.06];
 
-		ctx.save();
-		ctx.lineCap = 'round';
-		ctx.lineJoin = 'miter';
-		ctx.miterLimit = 2.6;
+		for (let i = 0; i < 4; i++) {
+			const prev = wPts[Math.max(0, i - 1)];
+			const next = wPts[Math.min(3, i + 1)];
+			let px: number;
+			let py: number;
+			if (i === 0 || i === 3) {
+				const dx = next[0] - prev[0];
+				const dy = next[1] - prev[1];
+				const len = Math.max(0.001, Math.hypot(dx, dy));
+				px = -dy / len;
+				py = dx / len;
+			} else {
+				// True angular miter bisector so acute bug-folds stay razor-sharp without pinching
+				const d1x = wPts[i][0] - prev[0];
+				const d1y = wPts[i][1] - prev[1];
+				const l1 = Math.max(0.001, Math.hypot(d1x, d1y));
+				const n1x = -d1y / l1;
+				const n1y = d1x / l1;
 
-		// 1) Wide fiery crimson atmospheric glow around the wireframe rails
-		tracePath();
-		ctx.strokeStyle = `rgba(195, 14, 4, ${(alpha * (0.44 + bandLvl * 0.22)).toFixed(3)})`;
-		ctx.lineWidth = (5.4 + bandLvl * 1.8) * widthScale;
-		ctx.stroke();
+				const d2x = next[0] - wPts[i][0];
+				const d2y = next[1] - wPts[i][1];
+				const l2 = Math.max(0.001, Math.hypot(d2x, d2y));
+				const n2x = -d2y / l2;
+				const n2y = d2x / l2;
 
-		// 2) Vivid scarlet-red outer double rails
-		ctx.strokeStyle = `rgba(255, 44, 10, ${(alpha * 0.96).toFixed(3)})`;
-		ctx.lineWidth = (2.85 + bandLvl * 0.65) * widthScale;
-		ctx.stroke();
-
-		// 3) Dark obsidian-crimson hollow interior trench separating the two crimson rails cleanly at EVERY bend!
-		ctx.strokeStyle = 'rgba(42, 4, 2, 0.9)';
-		ctx.lineWidth = (1.35 + bandLvl * 0.25) * widthScale;
-		ctx.stroke();
-
-		// 4) Iconic upper split feather fork on Pair 2 when wing spreads open (matching Img 2 & Img 3)
-		if (wingIdx === 1 && openVal > 0.56) {
-			const forkAmt = Math.min(1, (openVal - 0.56) / 0.35);
-			const fStart = lerpPt(wPts[1], wPts[2], 0.68);
-			const fEnd: Pt = [
-				fStart[0] + side * (22 + forkAmt * 18),
-				fStart[1] + 5 + forkAmt * 4
-			];
-			ctx.beginPath();
-			ctx.moveTo(fStart[0], fStart[1]);
-			ctx.lineTo(fEnd[0], fEnd[1]);
-			ctx.strokeStyle = `rgba(255, 44, 10, ${(alpha * forkAmt * 0.9).toFixed(3)})`;
-			ctx.lineWidth = 2.1 * widthScale;
-			ctx.stroke();
-			ctx.strokeStyle = 'rgba(42, 4, 2, 0.88)';
-			ctx.lineWidth = 0.95 * widthScale;
-			ctx.stroke();
+				const bx = n1x + n2x;
+				const by = n1y + n2y;
+				const bl = Math.hypot(bx, by);
+				if (bl < 0.25) {
+					px = n1x;
+					py = n1y;
+				} else {
+					const miterScale = Math.min(1.6, 1 / Math.max(0.45, (bx * n1x + by * n1y) / bl));
+					px = (bx / bl) * miterScale;
+					py = (by / bl) * miterScale;
+				}
+			}
+			const half = wScale * widths[i];
+			upper.push([wPts[i][0] + px * half, wPts[i][1] + py * half]);
+			lower.push([wPts[i][0] - px * half, wPts[i][1] - py * half]);
 		}
 
-		// 5) Warm tangerine-orange energy pulse traveling along open wing rails on loud peaks (no lemon-yellow blowout)
-		if (bandLvl > 0.22) {
-			const pulseAlpha = Math.min(0.82, (bandLvl - 0.18) * 0.95) * alpha;
-			ctx.strokeStyle = `rgba(255, 118, 24, ${pulseAlpha.toFixed(3)})`;
-			ctx.lineWidth = (0.7 + bandLvl * 0.45) * widthScale;
+		ctx.beginPath();
+		ctx.moveTo(upper[0][0], upper[0][1]);
+		ctx.lineTo(upper[1][0], upper[1][1]);
+		ctx.lineTo(upper[2][0], upper[2][1]);
+		ctx.lineTo(wPts[3][0], wPts[3][1]);
+		ctx.lineTo(lower[2][0], lower[2][1]);
+		ctx.lineTo(lower[1][0], lower[1][1]);
+		ctx.lineTo(lower[0][0], lower[0][1]);
+		ctx.closePath();
+
+		// 1) Dark hollow obsidian-crimson core so crossing angular bug-folds stay crisp & hollow like neon glass
+		ctx.fillStyle = `rgba(62, 6, 2, ${(alpha * (0.34 + bandLvl * 0.14)).toFixed(3)})`;
+		ctx.fill();
+
+		// 2) Wide molten crimson outer neon bloom
+		ctx.lineJoin = 'miter';
+		ctx.miterLimit = 4;
+		ctx.strokeStyle = `rgba(228, 22, 6, ${(alpha * 0.5).toFixed(3)})`;
+		ctx.lineWidth = 3.4 + bandLvl * 1.9;
+		ctx.stroke();
+
+		// 3) Vivid vermilion-orange razor neon tube outline
+		ctx.strokeStyle = `rgba(255, 74, 14, ${(alpha * 0.98).toFixed(3)})`;
+		ctx.lineWidth = 1.35 + bandLvl * 0.45;
+		ctx.stroke();
+
+		// 4) Incandescent golden-amber crisp inner filament edge
+		ctx.strokeStyle = `rgba(255, 224, 98, ${(alpha * (0.78 + bandLvl * 0.22)).toFixed(3)})`;
+		ctx.lineWidth = 0.58;
+		ctx.stroke();
+
+		// 5) Organic crackling molten-gold plasma veins along the 3 straight angular segments when energized
+		const veinAlpha = alpha * (0.28 + bandLvl * 0.68);
+		if (veinAlpha > 0.14 && bandLvl > 0.08) {
+			ctx.strokeStyle = `rgba(255, 240, 142, ${Math.min(1, veinAlpha).toFixed(3)})`;
+			ctx.lineWidth = 0.5 + bandLvl * 0.42;
 			ctx.beginPath();
+			const subSteps = 4;
 			for (let seg = 0; seg < 3; seg++) {
 				const a = wPts[seg];
 				const b = wPts[seg + 1];
-				if (seg === 0) ctx.moveTo(a[0], a[1]);
-				else ctx.lineTo(a[0], a[1]);
-				if (openVal > 0.55) {
-					const mx = (a[0] + b[0]) * 0.5;
-					const my = (a[1] + b[1]) * 0.5 + Math.sin(tSec * 8 + phase + seg) * bandLvl * 0.8;
-					ctx.lineTo(mx, my);
+				const dx = b[0] - a[0];
+				const dy = b[1] - a[1];
+				const len = Math.max(0.001, Math.hypot(dx, dy));
+				const nx = -dy / len;
+				const ny = dx / len;
+				const segW = wScale * ((widths[seg] + widths[seg + 1]) * 0.5) * 0.45;
+
+				for (let k = 0; k <= subSteps; k++) {
+					const u = k / subSteps;
+					const env = Math.sin(u * Math.PI);
+					const jitter =
+						Math.sin(tSec * (9.5 + treble * 6) + phase * 2.3 + seg * 3.7 + k * 2.1) *
+						segW *
+						env *
+						(0.55 + bandLvl * 0.75);
+					const px = a[0] + dx * u + nx * jitter;
+					const py = a[1] + dy * u + ny * jitter;
+					if (seg === 0 && k === 0) ctx.moveTo(px, py);
+					else ctx.lineTo(px, py);
 				}
 			}
-			ctx.lineTo(wPts[3][0], wPts[3][1]);
 			ctx.stroke();
-		}
 
-		ctx.restore();
+			// Hot white-gold spark flare at shoulder & elbow articulation joints on loud hits
+			if (bandLvl > 0.42) {
+				const jAlpha = Math.min(0.88, (bandLvl - 0.35) * 1.15);
+				ctx.fillStyle = `rgba(255, 248, 204, ${jAlpha.toFixed(3)})`;
+				for (let j = 1; j <= 2; j++) {
+					ctx.beginPath();
+					ctx.arc(wPts[j][0], wPts[j][1], 1.0 + bandLvl * 1.15, 0, Math.PI * 2);
+					ctx.fill();
+				}
+			}
+		}
 	}
 
 	/** Draw a slender, sharp-apex white-mint EoE crucifix */
@@ -394,11 +448,11 @@
 		ctx.arc(CX, DOME_CY, DOME_R, 0, Math.PI * 2);
 		ctx.fill();
 
-		// 2) Soft feathered teal-cyan central Anti-A.T. Field shadow column & diffused water pool (no hard bullseye donut!)
+		// 2) Iconic teal-cyan central Anti-A.T. Field shadow column & elliptical pool
 		const colGrad = ctx.createLinearGradient(CX, 108, CX, H);
-		colGrad.addColorStop(0, 'rgba(34, 126, 138, 0.8)');
-		colGrad.addColorStop(0.55, 'rgba(40, 142, 152, 0.64)');
-		colGrad.addColorStop(1, 'rgba(32, 110, 124, 0.5)');
+		colGrad.addColorStop(0, 'rgba(34, 126, 138, 0.82)');
+		colGrad.addColorStop(0.55, 'rgba(40, 142, 152, 0.68)');
+		colGrad.addColorStop(1, 'rgba(32, 110, 124, 0.56)');
 		ctx.fillStyle = colGrad;
 		ctx.beginPath();
 		ctx.moveTo(CX - 7, 108);
@@ -408,14 +462,11 @@
 		ctx.closePath();
 		ctx.fill();
 
-		const poolGrad = ctx.createRadialGradient(CX, 120, 8, CX, 120, 56);
-		poolGrad.addColorStop(0, 'rgba(36, 128, 138, 0.56)');
-		poolGrad.addColorStop(0.65, 'rgba(42, 136, 146, 0.32)');
-		poolGrad.addColorStop(1, 'rgba(42, 136, 146, 0)');
-		ctx.fillStyle = poolGrad;
+		ctx.strokeStyle = 'rgba(52, 152, 162, 0.46)';
+		ctx.lineWidth = 9.5;
 		ctx.beginPath();
-		ctx.ellipse(CX, 120, 56, 18, 0, 0, Math.PI * 2);
-		ctx.fill();
+		ctx.ellipse(CX, 122, 48, 15.5, 0, 0, Math.PI * 2);
+		ctx.stroke();
 
 		// 3) Film-density ambient carpet of 600 slender white-mint crosses (far horizon -> foreground)
 		const ambient: Array<{ x: number; y: number; d: number; i: number }> = [];
@@ -440,121 +491,137 @@
 		ctx.restore();
 	}
 
-	/** Draw Gainax painted cel-style Lilith emerging gracefully from the planetary LCL cross horizon */
+	/** Draw closer, anatomically sculpted Gainax cel-shaded Lilith standing at the planetary horizon crest (Img 1) */
 	function drawLilithFigure(ctx: CanvasRenderingContext2D, energy: number, resonance: number) {
 		const fx = CX;
-		const fy = 104;
+		const fy = 114;
 		ctx.save();
 
-		// 1) Soft rose-crimson LCL hip-wing aura around her waist & water surface (underneath figure, zero harsh circle)
-		const lclGrad = ctx.createRadialGradient(fx, fy + 8, 3, fx, fy + 8, 28 + energy * 7);
-		lclGrad.addColorStop(0, `rgba(176, 40, 66, ${(0.8 + energy * 0.16).toFixed(3)})`);
-		lclGrad.addColorStop(0.58, `rgba(154, 34, 58, ${(0.42 + resonance * 0.2).toFixed(3)})`);
+		// 1) Iconic rose-crimson LCL splash / hip wings flanking her waist & submerged thighs (matching Img 1)
+		const lclGrad = ctx.createRadialGradient(fx, fy + 4, 4, fx, fy + 4, 28 + energy * 8);
+		lclGrad.addColorStop(0, `rgba(186, 48, 72, ${(0.82 + energy * 0.16).toFixed(3)})`);
+		lclGrad.addColorStop(0.55, `rgba(154, 34, 58, ${(0.52 + resonance * 0.22).toFixed(3)})`);
 		lclGrad.addColorStop(1, 'rgba(140, 26, 52, 0)');
 		ctx.fillStyle = lclGrad;
 		ctx.beginPath();
-		ctx.ellipse(fx, fy + 8, 28 + energy * 7, 10 + energy * 3, 0, 0, Math.PI * 2);
+		ctx.ellipse(fx, fy + 4, 28 + energy * 8, 12 + energy * 4, 0, 0, Math.PI * 2);
 		ctx.fill();
 
-		// Feathered crimson LCL splash lobes flanking her hips along the horizon water
-		ctx.fillStyle = `rgba(172, 38, 64, ${(0.72 + energy * 0.16).toFixed(3)})`;
+		// Feathered crimson hip-wing splashes billowing out from either side of her hips
+		ctx.fillStyle = `rgba(176, 42, 68, ${(0.76 + energy * 0.18).toFixed(3)})`;
 		for (const side of [-1, 1]) {
 			ctx.beginPath();
-			ctx.moveTo(fx + side * 4.5, fy + 4.5);
-			ctx.quadraticCurveTo(fx + side * 13.5, fy - 0.5, fx + side * 19.5, fy + 4.5);
-			ctx.quadraticCurveTo(fx + side * 20.5, fy + 9.5, fx + side * 14.5, fy + 11.2);
-			ctx.quadraticCurveTo(fx + side * 9.0, fy + 11.5, fx + side * 5.0, fy + 9.8);
+			ctx.moveTo(fx + side * 4.5, fy + 1.5);
+			ctx.quadraticCurveTo(fx + side * 14, fy - 4.5, fx + side * 21.5, fy + 1.5);
+			ctx.quadraticCurveTo(fx + side * 23.5, fy + 7.5, fx + side * 16.5, fy + 10.5);
+			ctx.quadraticCurveTo(fx + side * 10.5, fy + 11.2, fx + side * 5.2, fy + 8.5);
 			ctx.closePath();
 			ctx.fill();
 		}
 
-		// Soft atmospheric glow behind upper torso on loud surges
+		// Subtle luminous rim halo behind head & outstretched arms on loud surges
 		if (energy > 0.1) {
 			ctx.save();
 			ctx.globalCompositeOperation = 'lighter';
-			const halo = ctx.createRadialGradient(fx, fy - 14, 2, fx, fy - 12, 22 + energy * 10);
-			halo.addColorStop(0, `rgba(214, 255, 248, ${(energy * 0.28).toFixed(3)})`);
-			halo.addColorStop(0.6, `rgba(255, 168, 184, ${(energy * 0.12).toFixed(3)})`);
+			const halo = ctx.createRadialGradient(fx, fy - 18, 2, fx, fy - 16, 24 + energy * 12);
+			halo.addColorStop(0, `rgba(214, 255, 248, ${(energy * 0.34).toFixed(3)})`);
+			halo.addColorStop(0.6, `rgba(255, 168, 184, ${(energy * 0.16).toFixed(3)})`);
 			halo.addColorStop(1, 'rgba(255, 100, 120, 0)');
 			ctx.fillStyle = halo;
 			ctx.beginPath();
-			ctx.arc(fx, fy - 12, 22 + energy * 10, 0, Math.PI * 2);
+			ctx.arc(fx, fy - 16, 24 + energy * 12, 0, Math.PI * 2);
 			ctx.fill();
 			ctx.restore();
 		}
 
-		// Painterly warm alabaster skin gradient dissolving softly into rose & dark teal water below (no heavy grey outline!)
-		const bodyGrad = ctx.createLinearGradient(fx, fy - 33, fx, fy + 22);
-		bodyGrad.addColorStop(0.0, `rgba(242, 222, 214, ${(0.94 + energy * 0.06).toFixed(3)})`);
-		bodyGrad.addColorStop(0.48, `rgba(224, 186, 180, ${(0.92 + energy * 0.06).toFixed(3)})`);
-		bodyGrad.addColorStop(0.78, 'rgba(182, 134, 138, 0.86)');
-		bodyGrad.addColorStop(0.92, 'rgba(92, 96, 108, 0.62)');
-		bodyGrad.addColorStop(1.0, 'rgba(38, 118, 130, 0)');
+		// Warm Gainax porcelain-alabaster skin -> rose-plum horizon shading gradient
+		const bodyGrad = ctx.createLinearGradient(fx, fy - 35, fx, fy + 18);
+		bodyGrad.addColorStop(0.0, `rgba(244, 224, 220, ${(0.92 + energy * 0.08).toFixed(3)})`);
+		bodyGrad.addColorStop(0.55, `rgba(226, 188, 188, ${(0.9 + energy * 0.08).toFixed(3)})`);
+		bodyGrad.addColorStop(0.84, 'rgba(168, 128, 136, 0.85)');
+		bodyGrad.addColorStop(1.0, 'rgba(66, 98, 108, 0.72)');
 		ctx.fillStyle = bodyGrad;
+		ctx.strokeStyle = 'rgba(64, 34, 46, 0.78)';
+		ctx.lineWidth = 0.62;
 
-		// 2) Graceful feminine Lilith body silhouette (head at y=71, hips on horizon y=106, legs fading into teal column y=126)
+		// 2) Full anatomically sculpted Lilith silhouette (~1.45x scale, head y=78 -> submerged thighs y=132)
 		ctx.beginPath();
-		// Head crown -> neck (slightly delicate oval face & jaw)
-		ctx.moveTo(fx, fy - 33.2);
-		ctx.quadraticCurveTo(fx + 2.8, fy - 33.0, fx + 2.9, fy - 28.8);
-		ctx.quadraticCurveTo(fx + 2.1, fy - 26.2, fx + 1.6, fy - 24.4);
-		// Slender neck -> sloped feminine shoulder -> extended left/right arms & delicate open hands
-		ctx.quadraticCurveTo(fx + 4.4, fy - 23.6, fx + 7.2, fy - 20.6);
-		ctx.lineTo(fx + 14.0, fy - 13.6);
-		ctx.lineTo(fx + 20.5, fy - 7.8);
-		ctx.lineTo(fx + 21.4, fy - 6.3);
-		ctx.lineTo(fx + 19.8, fy - 5.9);
-		ctx.lineTo(fx + 18.6, fy - 6.6);
-		ctx.lineTo(fx + 12.6, fy - 11.6);
-		ctx.lineTo(fx + 5.6, fy - 17.5);
-		ctx.quadraticCurveTo(fx + 4.7, fy - 18.4, fx + 4.4, fy - 16.4);
-		// Torso side -> slender waist -> softly rounded hip -> slender thigh fading into water
-		ctx.quadraticCurveTo(fx + 3.6, fy - 11.2, fx + 3.4, fy - 6.8);
-		ctx.quadraticCurveTo(fx + 6.8, fy - 0.6, fx + 6.4, fy + 7.8);
-		ctx.quadraticCurveTo(fx + 5.8, fy + 15.6, fx + 4.4, fy + 22.0);
-		ctx.lineTo(fx + 1.9, fy + 22.0);
-		ctx.quadraticCurveTo(fx + 1.2, fy + 12.0, fx + 0.55, fy + 5.2);
-		// Inner thigh junction -> left leg -> left hip -> left arm -> head
-		ctx.lineTo(fx - 0.55, fy + 5.2);
-		ctx.quadraticCurveTo(fx - 1.2, fy + 12.0, fx - 1.9, fy + 22.0);
-		ctx.lineTo(fx - 4.4, fy + 22.0);
-		ctx.quadraticCurveTo(fx - 5.8, fy + 15.6, fx - 6.4, fy + 7.8);
-		ctx.quadraticCurveTo(fx - 6.8, fy - 0.6, fx - 3.4, fy - 6.8);
-		ctx.quadraticCurveTo(fx - 3.6, fy - 11.2, fx - 4.4, fy - 16.4);
-		ctx.quadraticCurveTo(fx - 4.7, fy - 18.4, fx - 5.6, fy - 17.5);
-		ctx.lineTo(fx - 12.6, fy - 11.6);
-		ctx.lineTo(fx - 18.6, fy - 6.6);
-		ctx.lineTo(fx - 19.8, fy - 5.9);
-		ctx.lineTo(fx - 21.4, fy - 6.3);
-		ctx.lineTo(fx - 20.5, fy - 7.8);
-		ctx.lineTo(fx - 14.0, fy - 13.6);
-		ctx.lineTo(fx - 7.2, fy - 20.6);
-		ctx.quadraticCurveTo(fx - 4.4, fy - 23.6, fx - 1.6, fy - 24.4);
-		ctx.quadraticCurveTo(fx - 2.1, fy - 26.2, fx - 2.9, fy - 28.8);
-		ctx.quadraticCurveTo(fx - 2.8, fy - 33.0, fx, fy - 33.2);
+		// Top hairline -> chin-length flowing pale bob hair (right half)
+		ctx.moveTo(fx, fy - 34.8);
+		ctx.quadraticCurveTo(fx + 4.2, fy - 34.6, fx + 4.4, fy - 29.8);
+		ctx.quadraticCurveTo(fx + 3.2, fy - 27.6, fx + 2.0, fy - 27.0);
+		// Slender neck -> right shoulder -> outstretched arm (~48 deg) -> open hand
+		ctx.lineTo(fx + 2.1, fy - 25.4);
+		ctx.quadraticCurveTo(fx + 5.2, fy - 24.4, fx + 8.0, fy - 21.6);
+		ctx.lineTo(fx + 14.5, fy - 15.2);
+		ctx.lineTo(fx + 21.8, fy - 9.0);
+		// Delicate open fingers
+		ctx.lineTo(fx + 22.8, fy - 7.4);
+		ctx.lineTo(fx + 21.0, fy - 6.9);
+		ctx.lineTo(fx + 19.6, fy - 7.5);
+		// Forearm underside -> elbow -> torso side -> narrow waist
+		ctx.lineTo(fx + 13.0, fy - 13.0);
+		ctx.lineTo(fx + 6.4, fy - 18.6);
+		ctx.quadraticCurveTo(fx + 5.2, fy - 19.6, fx + 4.8, fy - 17.5);
+		ctx.quadraticCurveTo(fx + 4.2, fy - 12.2, fx + 3.8, fy - 8.2);
+		// Sculpted curved right hip & slender leg plunging into the teal sea
+		ctx.quadraticCurveTo(fx + 7.2, fy - 1.8, fx + 7.0, fy + 6.4);
+		ctx.quadraticCurveTo(fx + 6.6, fy + 13.0, fx + 5.2, fy + 18.2);
+		ctx.lineTo(fx + 2.2, fy + 18.2);
+		ctx.quadraticCurveTo(fx + 1.5, fy + 9.2, fx + 0.65, fy + 3.4);
+		// Inner thigh apex -> left leg -> left hip
+		ctx.lineTo(fx - 0.65, fy + 3.4);
+		ctx.quadraticCurveTo(fx - 1.5, fy + 9.2, fx - 2.2, fy + 18.2);
+		ctx.lineTo(fx - 5.2, fy + 18.2);
+		ctx.quadraticCurveTo(fx - 6.6, fy + 13.0, fx - 7.0, fy + 6.4);
+		ctx.quadraticCurveTo(fx - 7.2, fy - 1.8, fx - 3.8, fy - 8.2);
+		// Left waist -> torso -> outstretched left arm -> open hand
+		ctx.quadraticCurveTo(fx - 4.2, fy - 12.2, fx - 4.8, fy - 17.5);
+		ctx.quadraticCurveTo(fx - 5.2, fy - 19.6, fx - 6.4, fy - 18.6);
+		ctx.lineTo(fx - 13.0, fy - 13.0);
+		ctx.lineTo(fx - 19.6, fy - 7.5);
+		ctx.lineTo(fx - 21.0, fy - 6.9);
+		ctx.lineTo(fx - 22.8, fy - 7.4);
+		ctx.lineTo(fx - 21.8, fy - 9.0);
+		ctx.lineTo(fx - 14.5, fy - 15.2);
+		ctx.lineTo(fx - 8.0, fy - 21.6);
+		// Left shoulder -> slender neck -> bob hair -> top of head
+		ctx.quadraticCurveTo(fx - 5.2, fy - 24.4, fx - 2.1, fy - 25.4);
+		ctx.lineTo(fx - 2.0, fy - 27.0);
+		ctx.quadraticCurveTo(fx - 3.2, fy - 27.6, fx - 4.4, fy - 29.8);
+		ctx.quadraticCurveTo(fx - 4.2, fy - 34.6, fx, fy - 34.8);
 		ctx.closePath();
 		ctx.fill();
+		ctx.stroke();
 
-		// 3) Dark plum-slate Gainax Rei hair framing the back/sides of her head down to jaw/collarbone (matching real film!)
-		ctx.fillStyle = 'rgba(78, 52, 66, 0.88)';
-		ctx.beginPath();
-		ctx.moveTo(fx, fy - 33.5);
-		ctx.quadraticCurveTo(fx + 4.3, fy - 33.2, fx + 4.1, fy - 27.2);
-		ctx.quadraticCurveTo(fx + 3.4, fy - 24.2, fx + 1.8, fy - 23.4);
-		ctx.lineTo(fx + 2.3, fy - 26.8);
-		ctx.quadraticCurveTo(fx + 2.6, fy - 30.8, fx, fy - 31.2);
-		ctx.quadraticCurveTo(fx - 2.6, fy - 30.8, fx - 2.3, fy - 26.8);
-		ctx.lineTo(fx - 1.8, fy - 23.4);
-		ctx.quadraticCurveTo(fx - 3.4, fy - 24.2, fx - 4.1, fy - 27.2);
-		ctx.quadraticCurveTo(fx - 4.3, fy - 33.2, fx, fy - 33.5);
-		ctx.closePath();
-		ctx.fill();
+		// 3) Submerged dark-teal lower thighs blending cleanly into the Anti-A.T. Field shadow column
+		ctx.fillStyle = 'rgba(26, 86, 98, 0.78)';
+		for (const side of [-1, 1]) {
+			ctx.beginPath();
+			ctx.moveTo(fx + side * 6.5, fy + 7.2);
+			ctx.quadraticCurveTo(fx + side * 6.2, fy + 13.2, fx + side * 5.1, fy + 18.2);
+			ctx.lineTo(fx + side * 2.2, fy + 18.2);
+			ctx.quadraticCurveTo(fx + side * 1.4, fy + 11.8, fx + side * 1.0, fy + 7.2);
+			ctx.closePath();
+			ctx.fill();
+		}
 
-		// 4) Iconic dark obsidian Chamber of Guf chest cavity centered cleanly beneath collarbones
-		ctx.fillStyle = 'rgba(34, 18, 28, 0.92)';
+		// 4) Subtle collarbone & ribcage cel shading
+		ctx.strokeStyle = 'rgba(132, 92, 102, 0.45)';
+		ctx.lineWidth = 0.48;
 		ctx.beginPath();
-		ctx.arc(fx, fy - 19.5, 1.85, 0, Math.PI * 2);
+		ctx.moveTo(fx - 3.4, fy - 23.0);
+		ctx.quadraticCurveTo(fx, fy - 22.1, fx + 3.4, fy - 23.0);
+		ctx.stroke();
+
+		// 5) Iconic dark obsidian Chamber of Guf chest cavity centered beneath collarbones
+		ctx.fillStyle = 'rgba(34, 18, 28, 0.94)';
+		ctx.strokeStyle = 'rgba(220, 178, 178, 0.42)';
+		ctx.lineWidth = 0.45;
+		ctx.beginPath();
+		ctx.arc(fx, fy - 20.6, 2.05, 0, Math.PI * 2);
 		ctx.fill();
+		ctx.stroke();
 
 		ctx.restore();
 	}
@@ -875,8 +942,8 @@
 			const resTarget = live ? Math.min(1, smoothEnergy * 1.45) : 0;
 			resonance += (resTarget - resonance) * Math.min(1, dt * (resTarget > resonance ? 0.55 : 0.35));
 
-			// Independent 6-octave spectral articulation for the 6 pairs of angular Wings of Light:
-			// Base state with NO sound -> 0.0 (Img 4 lotus petal crown); collapses through Img 3 bug-fold & Img 2 arch -> Img 1 open
+			// Cohesive mechanical FK wing choreography (72% overall energy/bass + 28% per-octave nuance)
+			// Base state with NO sound -> 0.0 (Img 10 lotus crown); unfolds smoothly through Imgs 5–9 bug-fold -> Imgs 2–3 open
 			for (let w = 0; w < WINGS.length; w++) {
 				const spec = WINGS[w];
 				let bSum = 0;
@@ -884,9 +951,9 @@
 				const octLvl = bSum / (spec.bandEnd - spec.bandStart + 1);
 				const targetOpen =
 					live && frameEnergy > 0.015
-						? Math.min(1, Math.pow(octLvl * 0.88 + smoothEnergy * 0.58 + curBass * 0.16, 0.86))
+						? Math.min(1, Math.pow(smoothEnergy * 0.92 + curBass * 0.34 + octLvl * 0.36, 0.85))
 						: 0;
-				const rate = targetOpen > wingOpen[w] ? 9.5 : 3.4;
+				const rate = targetOpen > wingOpen[w] ? 8.5 : 3.2;
 				wingOpen[w] += (targetOpen - wingOpen[w]) * Math.min(1, dt * rate);
 			}
 
@@ -1072,28 +1139,27 @@
 					}
 					ctx.restore();
 
-					// 5) 32-Band Symmetric Horizon Cross-EQ Surge (gentle cathedral shimmer along the horizon, recessed around Lilith)
+					// 5) 32-Band Symmetric Horizon Cross-EQ Surge (16 mirrored pairs riding the curved planetary crest!)
 					ctx.save();
 					ctx.globalCompositeOperation = 'lighter';
 					for (let h = 0; h < 16; h++) {
 						const lvl = horizonBins[h];
-						if (lvl < 0.04) continue;
+						if (lvl < 0.03) continue;
 						const frac = (h + 0.65) / 16.5;
-						const offset = 22 + frac * (W * 0.45);
-						const sideMask = Math.min(1, h / 4.5);
-						const crossH = (4.5 + lvl * 15.5) * (0.35 + 0.65 * sideMask);
-						const crossW = 0.52 + lvl * 0.42;
-						const alpha = Math.min(0.88, (0.28 + lvl * 0.56) * (0.4 + 0.6 * sideMask));
+						const offset = 16 + frac * (W * 0.465);
+						const crossH = 7 + lvl * 28;
+						const crossW = 0.68 + lvl * 0.62;
+						const alpha = Math.min(1, 0.36 + lvl * 0.72);
 						for (const side of [-1, 1]) {
 							const hx = CX + side * offset;
-							const hy = domeHorizonY(hx) + 4.5;
+							const hy = domeHorizonY(hx) + 2.5;
 							const tilt = ((hx - CX) / (W * 0.5)) * 0.22;
-							drawSlenderCross(ctx, hx, hy, crossH, crossW, alpha, 0.73, 0.23, tilt, h < 6);
+							drawSlenderCross(ctx, hx, hy, crossH, crossW, alpha, 0.73, 0.24, tilt, h < 6);
 						}
 					}
 					ctx.restore();
 
-					// 6) Painted Gainax cel-style Lilith silhouette standing on the horizon crest
+					// 6) Refined Lilith silhouette standing at the horizon crest
 					drawLilithFigure(ctx, smoothEnergy, resonance);
 
 					// 7) Live audio-reactive popping crosses blazing over the ambient cross sea
@@ -1125,14 +1191,14 @@
 						ctx.restore();
 					}
 
-					// 8) Render Emissive Wing Layer & Gossamer Soul Wisps onto glowCanvas using source-over
-					//    (prevents crossing red rails from stacking into bright yellow!), then single half-res Gaussian bloom!
+					// 8) Render Emissive Layer (Chamber of Guf ascending souls + 12 Articulated Fiery Wings)
+					//    onto glowCanvas -> single half-res Gaussian bloom pass -> additive composite for genuine 1997 cel halation!
 					if (glowCtx && bloomCtx) {
 						glowCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 						glowCtx.clearRect(0, 0, W, H);
-						glowCtx.globalCompositeOperation = 'source-over';
+						glowCtx.globalCompositeOperation = 'lighter';
 
-						// A) Delicate gossamer ascending soul embers spiraling gently into the Black Moon (no hard sticks!)
+						// A) Chamber of Guf ascending soul orbs spiraling from LCL cross sea into the Black Moon
 						for (let i = 0; i < MAX_SOULS; i++) {
 							const s = soulPool[i];
 							if (!s.alive) continue;
@@ -1142,52 +1208,59 @@
 							const swirl = Math.sin(u * Math.PI * s.swirlFreq + s.phase) * s.swirlAmp * (1 - u);
 							const sx = s.startX + (CX - s.startX) * ease + swirl;
 							const sy = s.startY + (MOON_Y - s.startY) * ease;
-							const rad = s.size * (0.85 + env * 0.65);
 
-							const sg = glowCtx.createRadialGradient(sx, sy, 0, sx, sy, rad * 2.1);
-							if (s.warm) {
-								sg.addColorStop(0, `rgba(255, 224, 198, ${(env * 0.68).toFixed(3)})`);
-								sg.addColorStop(0.5, `rgba(255, 92, 108, ${(env * 0.34).toFixed(3)})`);
-								sg.addColorStop(1, 'rgba(255, 64, 96, 0)');
-							} else {
-								sg.addColorStop(0, `rgba(232, 255, 248, ${(env * 0.64).toFixed(3)})`);
-								sg.addColorStop(0.5, `rgba(128, 242, 228, ${(env * 0.3).toFixed(3)})`);
-								sg.addColorStop(1, 'rgba(80, 210, 200, 0)');
-							}
-							glowCtx.fillStyle = sg;
+							// Short luminous soul tail
+							const uPrev = Math.max(0, u - 0.045);
+							const easeP = uPrev * uPrev * (3 - 2 * uPrev);
+							const swirlP = Math.sin(uPrev * Math.PI * s.swirlFreq + s.phase) * s.swirlAmp * (1 - uPrev);
+							const px = s.startX + (CX - s.startX) * easeP + swirlP;
+							const py = s.startY + (MOON_Y - s.startY) * easeP;
+
+							glowCtx.strokeStyle = s.warm
+								? `rgba(255, 118, 56, ${(env * 0.68).toFixed(3)})`
+								: `rgba(255, 224, 152, ${(env * 0.72).toFixed(3)})`;
+							glowCtx.lineWidth = s.size * 0.85;
 							glowCtx.beginPath();
-							glowCtx.arc(sx, sy, rad * 2.1, 0, Math.PI * 2);
+							glowCtx.moveTo(px, py);
+							glowCtx.lineTo(sx, sy);
+							glowCtx.stroke();
+
+							glowCtx.fillStyle = s.warm
+								? `rgba(255, 212, 138, ${(env * 0.92).toFixed(3)})`
+								: `rgba(255, 250, 220, ${(env * 0.95).toFixed(3)})`;
+							glowCtx.beginPath();
+							glowCtx.arc(sx, sy, s.size * (0.55 + env * 0.45), 0, Math.PI * 2);
 							glowCtx.fill();
 						}
 
-						// B) 12 Articulated Hollow Crimson Neon Wings (5 keyframes: Lotus -> Bug-Box -> Pincer -> Arch -> Open)
+						// B) 12 Articulated Fiery Neon Wings with per-octave origami folding & crackling veins
 						for (let w = 0; w < WINGS.length; w++) {
 							const spec = WINGS[w];
 							let bSum = 0;
 							for (let b = spec.bandStart; b <= spec.bandEnd; b++) bSum += bandLevels[b];
 							const octLvl = bSum / (spec.bandEnd - spec.bandStart + 1);
 							const pts = evalWingSkeleton(spec, wingOpen[w], octLvl, tSec);
-							const wAlpha = Math.min(1, 0.72 + wingOpen[w] * 0.18 + octLvl * 0.22);
-							drawArticulatedWing(glowCtx, -1, pts, w, spec.width, wAlpha, wingOpen[w], octLvl, tSec, spec.phase);
-							drawArticulatedWing(glowCtx, 1, pts, w, spec.width, wAlpha, wingOpen[w], octLvl, tSec, spec.phase);
+							const wAlpha = Math.min(1, 0.66 + wingOpen[w] * 0.26 + octLvl * 0.25);
+							drawArticulatedWing(glowCtx, -1, pts, spec.width, wAlpha, octLvl, smoothTreble, tSec, spec.phase);
+							drawArticulatedWing(glowCtx, 1, pts, spec.width, wAlpha, octLvl, smoothTreble, tSec, spec.phase);
 						}
 
-						// Single fast half-res Gaussian crimson halation bloom pass
+						// Single fast half-res Gaussian bloom pass
 						bloomCtx.clearRect(0, 0, bloomCanvas.width, bloomCanvas.height);
 						bloomCtx.imageSmoothingEnabled = true;
 						bloomCtx.imageSmoothingQuality = 'high';
-						bloomCtx.filter = `blur(${(2.4 + smoothEnergy * 1.4).toFixed(1)}px)`;
+						bloomCtx.filter = `blur(${(2.6 + smoothEnergy * 1.8).toFixed(1)}px)`;
 						bloomCtx.drawImage(glowCanvas, 0, 0, bloomCanvas.width, bloomCanvas.height);
 						bloomCtx.filter = 'none';
 
-						// Draw crisp double-rail crimson wings first, then overlay soft warm crimson halation halo
 						ctx.save();
-						ctx.drawImage(glowCanvas, 0, 0, W, H);
 						ctx.globalCompositeOperation = 'lighter';
 						ctx.imageSmoothingEnabled = true;
 						ctx.imageSmoothingQuality = 'high';
-						ctx.globalAlpha = Math.min(0.75, 0.45 + smoothEnergy * 0.28);
+						ctx.globalAlpha = Math.min(0.95, 0.68 + smoothEnergy * 0.3);
 						ctx.drawImage(bloomCanvas, 0, 0, W, H);
+						ctx.globalAlpha = 1;
+						ctx.drawImage(glowCanvas, 0, 0, W, H);
 						ctx.restore();
 					}
 				}
