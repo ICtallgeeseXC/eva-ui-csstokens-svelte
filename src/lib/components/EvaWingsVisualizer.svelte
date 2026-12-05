@@ -70,20 +70,20 @@
 		};
 	});
 
-	// True 3-segment Forward Kinematics (FK) wing skeleton [P0(root), P1(shoulder), P2(elbow), P3(tip)]
-	// Constant rigid segment lengths [L1, L2, L3] with joint angles [shoulder, elbowBend, wristBend] (in degrees)
-	// Smoothly rotates from:
-	//   lotus (0.00): Base state with NO sound (Img 10) — 6 sharp upward lotus petals folded flat back on themselves
-	//   bug   (0.45): Midway insect/bug collapse (Imgs 5–9) — elbows plunge down & wrists curl sharply inward like spider legs
-	//   open  (1.00): Fully spread sweeping Wings of Light (Imgs 2–3) — extended edge-to-edge across the sky
+	// True 4-segment Forward Kinematics (FK) wing skeleton [P0(root), P1, P2, P3, P4(tip)]
+	// Constant rigid segment ratios (L1 > L2 > L3 > L4) with 3 curling joints [shoulder, j1, j2, j3] (in degrees).
+	// All 3 joints curl monotonically clockwise in one continuous spiral-accordion motion:
+	//   open  (1.00): Extended sweeping Wings of Light (~10-18 deg gentle arch)
+	//   bug   (0.45): Spider curling inward (~75-115 deg per joint, legs curling back toward center)
+	//   lotus (0.00): Joints collapse completely into themselves (~176 deg accordion fold) into smaller overlapping wings
 	type Pt = [number, number];
-	type Angles = [number, number, number]; // [shoulderDeg, elbowBendDeg, wristBendDeg]
+	type Angles4 = [number, number, number, number]; // [shoulderDeg, j1BendDeg, j2BendDeg, j3BendDeg]
 	interface ArticulatedWing {
 		root: Pt;
-		lengths: [number, number, number];
-		lotus: Angles;
-		bug: Angles;
-		open: Angles;
+		lengths: [number, number, number, number];
+		lotus: Angles4;
+		bug: Angles4;
+		open: Angles4;
 		width: number;
 		bandStart: number;
 		bandEnd: number;
@@ -93,73 +93,73 @@
 	const DEG2RAD = Math.PI / 180;
 
 	const WINGS: ArticulatedWing[] = [
-		// Pair 1 (topmost, hugs Black Moon -> horizontal upper blade in Img 1 — Sub-Bass)
+		// Pair 1 (topmost, hugs Black Moon -> horizontal upper blade — Sub-Bass)
 		{
 			root: [3, -2],
-			lengths: [42, 40, 34],
-			lotus: [-82, 8, 6],
-			bug: [-52, 82, 48],
-			open: [-36, 26, 8],
+			lengths: [38, 34, 30, 24],
+			lotus: [-82, 176, 184, 176],
+			bug: [-82, 108, 92, 76],
+			open: [-38, 18, 12, 6],
 			width: 3.1,
 			bandStart: 0,
 			bandEnd: 3,
 			phase: 0.0
 		},
-		// Pair 2 (upper-mid arching wing in Img 1 — Bass)
+		// Pair 2 (upper-mid arching wing — Bass)
 		{
 			root: [4, -2],
-			lengths: [58, 56, 48],
-			lotus: [-68, 10, 8],
-			bug: [-36, 78, 52],
-			open: [-22, 20, 14],
+			lengths: [48, 44, 38, 30],
+			lotus: [-68, 176, 184, 176],
+			bug: [-66, 106, 94, 80],
+			open: [-24, 14, 12, 10],
 			width: 3.5,
 			bandStart: 3,
 			bandEnd: 7,
 			phase: 0.65
 		},
-		// Pair 3 (grand sweeping outer wing in Img 1 — Low-Mid)
+		// Pair 3 (grand sweeping outer wing — Low-Mid)
 		{
 			root: [5, -1],
-			lengths: [72, 68, 60],
-			lotus: [-53, 12, 10],
-			bug: [-20, 74, 56],
-			open: [-6, 16, 18],
+			lengths: [58, 52, 46, 38],
+			lotus: [-54, 176, 184, 176],
+			bug: [-48, 102, 94, 82],
+			open: [-8, 12, 12, 12],
 			width: 3.9,
 			bandStart: 7,
 			bandEnd: 12,
 			phase: 1.3
 		},
-		// Pair 4 (mid-lower sweeping blade in Img 1 — Mid / Vocals)
+		// Pair 4 (mid-lower sweeping blade — Mid / Vocals)
 		{
 			root: [5, 0],
-			lengths: [58, 52, 44],
-			lotus: [-39, 12, 10],
-			bug: [-6, 68, 54],
-			open: [10, 14, 14],
+			lengths: [46, 42, 36, 28],
+			lotus: [-40, 176, 184, 176],
+			bug: [-30, 100, 92, 82],
+			open: [8, 10, 10, 8],
 			width: 3.5,
 			bandStart: 12,
 			bandEnd: 18,
 			phase: 1.95
 		},
-		// Pair 5 (lower downward-sweeping blade in Img 1 — Upper-Mid)
+		// Pair 5 (lower downward-sweeping blade — Upper-Mid)
 		{
 			root: [4, 1],
-			lengths: [46, 42, 34],
-			lotus: [-24, 14, 12],
-			bug: [8, 64, 50],
-			open: [26, 12, 10],
+			lengths: [38, 34, 28, 22],
+			lotus: [-26, 176, 184, 176],
+			bug: [-14, 104, 92, 80],
+			open: [26, 8, 8, 6],
 			width: 3.1,
 			bandStart: 18,
 			bandEnd: 24,
 			phase: 2.6
 		},
-		// Pair 6 (innermost steep downward V-blade in Img 1 -> compact horizontal bottom feather in Img 2 — Treble)
+		// Pair 6 (innermost steep downward V-blade -> horizontal bottom overlapping feather — Treble)
 		{
 			root: [4, 2],
-			lengths: [36, 32, 26],
-			lotus: [-10, 14, 14],
-			bug: [22, 60, 46],
-			open: [44, 10, 6],
+			lengths: [32, 28, 24, 18],
+			lotus: [-11, 176, 184, 176],
+			bug: [2, 112, 92, 76],
+			open: [44, 6, 6, 4],
 			width: 2.8,
 			bandStart: 24,
 			bandEnd: 31,
@@ -171,57 +171,68 @@
 		return a + (b - a) * t;
 	}
 
+	interface WingPose {
+		pts: [Pt, Pt, Pt, Pt, Pt];
+		bends: [number, number, number];
+	}
+
 	function evalWingSkeleton(
 		wing: ArticulatedWing,
 		openVal: number,
 		bandLvl: number,
 		tSec: number
-	): [Pt, Pt, Pt, Pt] {
+	): WingPose {
 		const c = Math.max(0, Math.min(1, openVal));
 		let a0: number;
 		let b1: number;
 		let b2: number;
-		if (c < 0.42) {
-			const u = c / 0.42;
+		let b3: number;
+		if (c < 0.45) {
+			const u = c / 0.45;
 			const e = u * u * (3 - 2 * u);
 			a0 = lerpNum(wing.lotus[0], wing.bug[0], e);
 			b1 = lerpNum(wing.lotus[1], wing.bug[1], e);
 			b2 = lerpNum(wing.lotus[2], wing.bug[2], e);
+			b3 = lerpNum(wing.lotus[3], wing.bug[3], e);
 		} else {
-			const u = (c - 0.42) / 0.58;
+			const u = (c - 0.45) / 0.55;
 			const e = u * u * (3 - 2 * u);
 			a0 = lerpNum(wing.bug[0], wing.open[0], e);
 			b1 = lerpNum(wing.bug[1], wing.open[1], e);
 			b2 = lerpNum(wing.bug[2], wing.open[2], e);
+			b3 = lerpNum(wing.bug[3], wing.open[3], e);
 		}
 
 		// Subtle organic angular tremor only when audio is active
-		const tremor = bandLvl > 0.02 ? Math.sin(tSec * 3.8 + wing.phase) * bandLvl * 2.4 : 0;
+		const tremor = bandLvl > 0.02 ? Math.sin(tSec * 3.8 + wing.phase) * bandLvl * 2.2 : 0;
 		const r0 = (a0 + tremor) * DEG2RAD;
-		const r1 = r0 + (b1 - tremor * 0.6) * DEG2RAD;
+		const r1 = r0 + (b1 - tremor * 0.5) * DEG2RAD;
 		const r2 = r1 + b2 * DEG2RAD;
+		const r3 = r2 + b3 * DEG2RAD;
 
-		// Collapse into much smaller, sharp-tipped contained wings at no sound (Img 2: 0.36x) -> full maxima at sound peak (Img 1: 1.0x)
-		const lenScale = 0.36 + 0.64 * Math.pow(c, 0.65);
+		// Slight natural compaction as joints collapse into themselves (0.76x collapsed -> 1.0x extended)
+		const lenScale = 0.76 + 0.24 * Math.pow(c, 0.7);
 		const L1 = wing.lengths[0] * lenScale;
 		const L2 = wing.lengths[1] * lenScale;
 		const L3 = wing.lengths[2] * lenScale;
+		const L4 = wing.lengths[3] * lenScale;
 		const p0: Pt = [wing.root[0], wing.root[1]];
 		const p1: Pt = [p0[0] + Math.cos(r0) * L1, p0[1] + Math.sin(r0) * L1];
 		const p2: Pt = [p1[0] + Math.cos(r1) * L2, p1[1] + Math.sin(r1) * L2];
 		const p3: Pt = [p2[0] + Math.cos(r2) * L3, p2[1] + Math.sin(r2) * L3];
-		return [p0, p1, p2, p3];
+		const p4: Pt = [p3[0] + Math.cos(r3) * L4, p3[1] + Math.sin(r3) * L4];
+		return { pts: [p0, p1, p2, p3, p4], bends: [b1, b2, b3] };
 	}
 
 	/**
-	 * Draw one razor-sharp angular hollow-neon EoE Wing of Light (matching Images 1-4):
-	 * straight mitered polygonal rails, dark hollow ember core, fiery vermilion-gold double edges,
-	 * and crackling internal plasma veins when energized.
+	 * Draw one 4-segment articulated hollow-neon EoE Wing of Light:
+	 * renders each rigid segment as a sleek miter-pointed hollow blade so acute 176 deg accordion folds
+	 * collapse cleanly into overlapping sharp-tipped petals without twisting or blunt ends.
 	 */
 	function drawArticulatedWing(
 		ctx: CanvasRenderingContext2D,
 		side: -1 | 1,
-		pts: [Pt, Pt, Pt, Pt],
+		pose: WingPose,
 		width: number,
 		alpha: number,
 		bandLvl: number,
@@ -229,67 +240,54 @@
 		tSec: number,
 		phase: number
 	) {
-		const wPts: Pt[] = pts.map(([x, y]) => [CX + side * x, WING_ROOT_Y + y]);
+		const wPts: Pt[] = pose.pts.map(([x, y]) => [CX + side * x, WING_ROOT_Y + y]);
 		const wScale = width * (0.68 + bandLvl * 0.36);
+		const nodeW = [0.26, 0.72, 0.62, 0.46, 0.05];
 
-		// Build crisp mitered upper & lower rails for sharp insect-like angular bends
-		const upper: Pt[] = [];
-		const lower: Pt[] = [];
-		const widths = [0.28, 0.74, 0.56, 0.06];
-
-		for (let i = 0; i < 4; i++) {
-			const prev = wPts[Math.max(0, i - 1)];
-			const next = wPts[Math.min(3, i + 1)];
-			let px: number;
-			let py: number;
-			if (i === 0 || i === 3) {
-				const dx = next[0] - prev[0];
-				const dy = next[1] - prev[1];
-				const len = Math.max(0.001, Math.hypot(dx, dy));
-				px = -dy / len;
-				py = dx / len;
-			} else {
-				// True angular miter bisector so acute bug-folds stay razor-sharp without pinching
-				const d1x = wPts[i][0] - prev[0];
-				const d1y = wPts[i][1] - prev[1];
-				const l1 = Math.max(0.001, Math.hypot(d1x, d1y));
-				const n1x = -d1y / l1;
-				const n1y = d1x / l1;
-
-				const d2x = next[0] - wPts[i][0];
-				const d2y = next[1] - wPts[i][1];
-				const l2 = Math.max(0.001, Math.hypot(d2x, d2y));
-				const n2x = -d2y / l2;
-				const n2y = d2x / l2;
-
-				const bx = n1x + n2x;
-				const by = n1y + n2y;
-				const bl = Math.hypot(bx, by);
-				if (bl < 0.25) {
-					px = n1x;
-					py = n1y;
-				} else {
-					const miterScale = Math.min(1.6, 1 / Math.max(0.45, (bx * n1x + by * n1y) / bl));
-					px = (bx / bl) * miterScale;
-					py = (by / bl) * miterScale;
-				}
+		// Pinch blade width smoothly to a sharp point whenever a joint folds acutely (> 115 deg)
+		const jointHalf = (idx: number): number => {
+			const base = wScale * nodeW[idx];
+			if (idx >= 1 && idx <= 3) {
+				const bend = Math.abs(pose.bends[idx - 1]);
+				const foldT = Math.max(0, Math.min(1, (bend - 115) / 61));
+				return base * (1 - 0.74 * foldT);
 			}
-			const half = wScale * widths[i];
-			upper.push([wPts[i][0] + px * half, wPts[i][1] + py * half]);
-			lower.push([wPts[i][0] - px * half, wPts[i][1] - py * half]);
+			return base;
+		};
+
+		// Trace all 4 rigid segments into one combined path for unified crimson bloom + vermilion/gold neon rails
+		ctx.beginPath();
+		for (let seg = 0; seg < 4; seg++) {
+			const a = wPts[seg];
+			const b = wPts[seg + 1];
+			const dx = b[0] - a[0];
+			const dy = b[1] - a[1];
+			const len = Math.max(0.001, Math.hypot(dx, dy));
+			const ux = dx / len;
+			const uy = dy / len;
+			const nx = -uy;
+			const ny = ux;
+
+			const hA = jointHalf(seg);
+			const hB = jointHalf(seg + 1);
+			const capA = seg === 0 ? 0 : Math.min(len * 0.25, hA * 0.7);
+			const capB = seg === 3 ? 0 : Math.min(len * 0.25, hB * 0.9);
+
+			const axTip = a[0] - ux * capA;
+			const ayTip = a[1] - uy * capA;
+			const bxTip = b[0] + ux * capB;
+			const byTip = b[1] + uy * capB;
+
+			ctx.moveTo(axTip, ayTip);
+			ctx.lineTo(a[0] + nx * hA, a[1] + ny * hA);
+			ctx.lineTo(b[0] + nx * hB, b[1] + ny * hB);
+			ctx.lineTo(bxTip, byTip);
+			ctx.lineTo(b[0] - nx * hB, b[1] - ny * hB);
+			ctx.lineTo(a[0] - nx * hA, a[1] - ny * hA);
+			ctx.closePath();
 		}
 
-		ctx.beginPath();
-		ctx.moveTo(upper[0][0], upper[0][1]);
-		ctx.lineTo(upper[1][0], upper[1][1]);
-		ctx.lineTo(upper[2][0], upper[2][1]);
-		ctx.lineTo(wPts[3][0], wPts[3][1]);
-		ctx.lineTo(lower[2][0], lower[2][1]);
-		ctx.lineTo(lower[1][0], lower[1][1]);
-		ctx.lineTo(lower[0][0], lower[0][1]);
-		ctx.closePath();
-
-		// 1) Dark hollow obsidian-crimson core so crossing angular bug-folds stay crisp & hollow like neon glass
+		// 1) Dark hollow obsidian-crimson core (colors preserved identically)
 		ctx.fillStyle = `rgba(62, 6, 2, ${(alpha * (0.34 + bandLvl * 0.14)).toFixed(3)})`;
 		ctx.fill();
 
@@ -310,14 +308,14 @@
 		ctx.lineWidth = 0.58;
 		ctx.stroke();
 
-		// 5) Organic crackling molten-gold plasma veins along the 3 straight angular segments when energized
+		// 5) Organic crackling molten-gold plasma veins along the 4 straight angular segments when energized
 		const veinAlpha = alpha * (0.28 + bandLvl * 0.68);
 		if (veinAlpha > 0.14 && bandLvl > 0.08) {
 			ctx.strokeStyle = `rgba(255, 240, 142, ${Math.min(1, veinAlpha).toFixed(3)})`;
 			ctx.lineWidth = 0.5 + bandLvl * 0.42;
 			ctx.beginPath();
 			const subSteps = 4;
-			for (let seg = 0; seg < 3; seg++) {
+			for (let seg = 0; seg < 4; seg++) {
 				const a = wPts[seg];
 				const b = wPts[seg + 1];
 				const dx = b[0] - a[0];
@@ -325,7 +323,7 @@
 				const len = Math.max(0.001, Math.hypot(dx, dy));
 				const nx = -dy / len;
 				const ny = dx / len;
-				const segW = wScale * ((widths[seg] + widths[seg + 1]) * 0.5) * 0.45;
+				const segW = ((jointHalf(seg) + jointHalf(seg + 1)) * 0.5) * 0.55;
 
 				for (let k = 0; k <= subSteps; k++) {
 					const u = k / subSteps;
@@ -343,11 +341,11 @@
 			}
 			ctx.stroke();
 
-			// Hot white-gold spark flare at shoulder & elbow articulation joints on loud hits
+			// Hot white-gold spark flare at articulated joints on loud hits
 			if (bandLvl > 0.42) {
 				const jAlpha = Math.min(0.88, (bandLvl - 0.35) * 1.15);
 				ctx.fillStyle = `rgba(255, 248, 204, ${jAlpha.toFixed(3)})`;
-				for (let j = 1; j <= 2; j++) {
+				for (let j = 1; j <= 3; j++) {
 					ctx.beginPath();
 					ctx.arc(wPts[j][0], wPts[j][1], 1.0 + bandLvl * 1.15, 0, Math.PI * 2);
 					ctx.fill();
