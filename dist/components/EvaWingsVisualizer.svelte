@@ -883,6 +883,7 @@
 			const activeNode = isPlaying ? analyser : externalPlaying ? externalAnalyser : null;
 			const live = !!activeNode && (isPlaying || externalPlaying);
 			let frameEnergy = 0;
+			let clippingBins = 0;
 
 			if (live && activeNode) {
 				if (!freqBuf || freqBuf.length !== activeNode.frequencyBinCount) {
@@ -894,6 +895,10 @@
 				activeNode.getByteFrequencyData(freqBuf);
 				activeNode.getByteTimeDomainData(timeBuf);
 				const n = freqBuf.length;
+
+				for (let i = 1; i < n; i++) {
+					if ((freqBuf[i] ?? 0) >= 248) clippingBins++;
+				}
 
 				let eSum = 0;
 				for (let b = 0; b < 32; b++) {
@@ -947,23 +952,31 @@
 			const resTarget = live ? Math.min(1, smoothEnergy * 1.45) : 0;
 			resonance += (resTarget - resonance) * Math.min(1, dt * (resTarget > resonance ? 0.55 : 0.35));
 
-			// Cohesive mechanical FK wing choreography with wide dynamic amplitude range:
-			// Adaptive peak ceiling keeps quiet/mid/loud passages spread across lotus (0.0) -> bug-fold (~0.42) -> full fan (1.0)
+			// Cohesive mechanical FK wing choreography with >=5 clipping bins full-extension rule:
+			// - Silence -> 0.0 (lotus crown)
+			// - Non-clipping audio -> nearer midway point (0.0 .. ~0.58)
+			// - >= 5 FFT frequency bins clipping (>= 248/255) -> full extension (1.0)
 			const baseDrive = smoothEnergy * 0.72 + curBass * 0.34;
 			if (live && baseDrive > peakDrive) {
 				peakDrive += (baseDrive - peakDrive) * Math.min(1, dt * 4.5);
 			} else {
 				peakDrive = Math.max(0.42, peakDrive - dt * 0.08);
 			}
+			const isClippingFull = live && clippingBins >= 5;
+			const clipFrac = live ? Math.min(1, clippingBins / 5) : 0;
 			for (let w = 0; w < WINGS.length; w++) {
 				const spec = WINGS[w];
 				let bSum = 0;
 				for (let b = spec.bandStart; b <= spec.bandEnd; b++) bSum += bandLevels[b];
 				const octLvl = bSum / (spec.bandEnd - spec.bandStart + 1);
 				const rawDrive = (baseDrive + octLvl * 0.28) / Math.max(0.42, peakDrive * 1.12);
-				const targetOpen =
-					live && frameEnergy > 0.008 ? Math.min(1, Math.pow(Math.max(0, rawDrive), 1.08)) : 0;
-				const rate = targetOpen > wingOpen[w] ? 10.5 : 4.2;
+				const midDrive = Math.min(0.58, Math.pow(Math.max(0, rawDrive), 1.08) * 0.58);
+				const targetOpen = !live || frameEnergy <= 0.008
+					? 0
+					: isClippingFull
+						? 1
+						: Math.min(0.88, midDrive + clipFrac * (0.85 - midDrive));
+				const rate = targetOpen > wingOpen[w] ? (isClippingFull ? 13.5 : 10.5) : 4.2;
 				wingOpen[w] += (targetOpen - wingOpen[w]) * Math.min(1, dt * rate);
 			}
 
