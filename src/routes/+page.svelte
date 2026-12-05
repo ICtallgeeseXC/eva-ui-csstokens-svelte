@@ -671,13 +671,15 @@ import 'eva-ui/base.css';
 		</EvaPanel>
 	</div>
 
-	<EvaTitleCard
-		variant="banner"
-		kicker="SECTION 01"
-		line1="SEQUENCE-ACCURATE"
-		line2="RECREATIONS"
-		subtitle="NEON GENESIS EVANGELION // NERV & MAGI HUD MODULES"
-	/>
+	<div id="sec-01">
+		<EvaTitleCard
+			variant="banner"
+			kicker="SECTION 01"
+			line1="SEQUENCE-ACCURATE"
+			line2="RECREATIONS"
+			subtitle="NEON GENESIS EVANGELION // NERV & MAGI HUD MODULES"
+		/>
+	</div>
 
 	<div class="grid-2">
 		<EvaPanel title="05:00 INTERNAL BATTERY TIMER" code="SEQ_085:B" status="PARENT ELEMENT">
@@ -827,13 +829,15 @@ import 'eva-ui/base.css';
 		{@render codeDrawer('bootTerminal')}
 	</EvaPanel>
 
-	<EvaTitleCard
-		variant="banner"
-		kicker="SECTION 02"
-		line1="AUDIO & HARMONIC"
-		line2="VISUALIZERS"
-		subtitle="AUDIO DECK, ENERGY OBSERVATIONAL, FFT SPECTRUM, PHASE CONTOURS & CIRCUIT RELAYS"
-	/>
+	<div id="sec-02">
+		<EvaTitleCard
+			variant="banner"
+			kicker="SECTION 02"
+			line1="AUDIO & HARMONIC"
+			line2="VISUALIZERS"
+			subtitle="AUDIO DECK, ENERGY OBSERVATIONAL, FFT SPECTRUM, PHASE CONTOURS & CIRCUIT RELAYS"
+		/>
+	</div>
 
 	<EvaPanel title="AUDIO TRANSPORT & SEEK CONTROLLER" code="AUD-01" status="COMPOSED ATOMICS">
 		{#snippet actions()}
