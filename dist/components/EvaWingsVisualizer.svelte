@@ -97,9 +97,9 @@
 		{
 			root: [3, -2],
 			lengths: [42, 40, 34],
-			lotus: [-84, 174, 4],
-			bug: [-60, 128, 72],
-			open: [-44, 34, 10],
+			lotus: [-82, 8, 6],
+			bug: [-52, 82, 48],
+			open: [-36, 26, 8],
 			width: 3.1,
 			bandStart: 0,
 			bandEnd: 3,
@@ -109,9 +109,9 @@
 		{
 			root: [4, -2],
 			lengths: [58, 56, 48],
-			lotus: [-70, 174, 4],
-			bug: [-44, 122, 82],
-			open: [-25, 24, 22],
+			lotus: [-68, 10, 8],
+			bug: [-36, 78, 52],
+			open: [-22, 20, 14],
 			width: 3.5,
 			bandStart: 3,
 			bandEnd: 7,
@@ -121,9 +121,9 @@
 		{
 			root: [5, -1],
 			lengths: [72, 68, 60],
-			lotus: [-55, 174, 4],
-			bug: [-26, 114, 92],
-			open: [-8, 22, 26],
+			lotus: [-53, 12, 10],
+			bug: [-20, 74, 56],
+			open: [-6, 16, 18],
 			width: 3.9,
 			bandStart: 7,
 			bandEnd: 12,
@@ -133,9 +133,9 @@
 		{
 			root: [5, 0],
 			lengths: [58, 52, 44],
-			lotus: [-40, 174, 4],
-			bug: [-12, 108, 96],
-			open: [10, 22, 18],
+			lotus: [-39, 12, 10],
+			bug: [-6, 68, 54],
+			open: [10, 14, 14],
 			width: 3.5,
 			bandStart: 12,
 			bandEnd: 18,
@@ -145,9 +145,9 @@
 		{
 			root: [4, 1],
 			lengths: [46, 42, 34],
-			lotus: [-25, 174, 4],
-			bug: [4, 104, 96],
-			open: [28, 18, 14],
+			lotus: [-24, 14, 12],
+			bug: [8, 64, 50],
+			open: [26, 12, 10],
 			width: 3.1,
 			bandStart: 18,
 			bandEnd: 24,
@@ -157,9 +157,9 @@
 		{
 			root: [4, 2],
 			lengths: [36, 32, 26],
-			lotus: [-10, 174, 8],
-			bug: [20, 102, 92],
-			open: [48, 14, 8],
+			lotus: [-10, 14, 14],
+			bug: [22, 60, 46],
+			open: [44, 10, 6],
 			width: 2.8,
 			bandStart: 24,
 			bandEnd: 31,
@@ -181,14 +181,14 @@
 		let a0: number;
 		let b1: number;
 		let b2: number;
-		if (c < 0.45) {
-			const u = c / 0.45;
+		if (c < 0.42) {
+			const u = c / 0.42;
 			const e = u * u * (3 - 2 * u);
 			a0 = lerpNum(wing.lotus[0], wing.bug[0], e);
 			b1 = lerpNum(wing.lotus[1], wing.bug[1], e);
 			b2 = lerpNum(wing.lotus[2], wing.bug[2], e);
 		} else {
-			const u = (c - 0.45) / 0.55;
+			const u = (c - 0.42) / 0.58;
 			const e = u * u * (3 - 2 * u);
 			a0 = lerpNum(wing.bug[0], wing.open[0], e);
 			b1 = lerpNum(wing.bug[1], wing.open[1], e);
@@ -201,8 +201,8 @@
 		const r1 = r0 + (b1 - tremor * 0.6) * DEG2RAD;
 		const r2 = r1 + b2 * DEG2RAD;
 
-		// Collapse into much smaller, tighter contained wings at no sound (Img 2: ~0.58x) -> full maxima at sound peak (Img 1: 1.0x)
-		const lenScale = 0.58 + 0.42 * Math.pow(c, 0.72);
+		// Collapse into much smaller, sharp-tipped contained wings at no sound (Img 2: 0.36x) -> full maxima at sound peak (Img 1: 1.0x)
+		const lenScale = 0.36 + 0.64 * Math.pow(c, 0.65);
 		const L1 = wing.lengths[0] * lenScale;
 		const L2 = wing.lengths[1] * lenScale;
 		const L3 = wing.lengths[2] * lenScale;
@@ -953,10 +953,8 @@
 				let bSum = 0;
 				for (let b = spec.bandStart; b <= spec.bandEnd; b++) bSum += bandLevels[b];
 				const octLvl = bSum / (spec.bandEnd - spec.bandStart + 1);
-				const targetOpen =
-					live && frameEnergy > 0.015
-						? Math.min(1, Math.pow(smoothEnergy * 0.92 + curBass * 0.34 + octLvl * 0.36, 0.85))
-						: 0;
+				const rawDrive = smoothEnergy * 1.6 + curBass * 0.65 + octLvl * 0.45;
+				const targetOpen = live && frameEnergy > 0.015 ? Math.min(1, Math.pow(rawDrive, 0.72)) : 0;
 				const rate = targetOpen > wingOpen[w] ? 8.5 : 3.2;
 				wingOpen[w] += (targetOpen - wingOpen[w]) * Math.min(1, dt * rate);
 			}
