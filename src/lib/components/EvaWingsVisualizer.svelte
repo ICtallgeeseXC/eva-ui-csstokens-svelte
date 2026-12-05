@@ -794,11 +794,13 @@
 		const bandCooldown = new Float32Array(32);
 		// 16 symmetric horizon spectral cross-surge bins (mirrored left & right from center)
 		const horizonBins = new Float32Array(16);
-		// Per-wing-pair origami open state (0.0 = Img 4 lotus crown base state with no sound -> 0.36 = Img 3 bug fold -> 0.70 = Img 2 arch -> 1.0 = Img 1 full open)
+		// Per-wing-pair origami open state (0.0 = lotus crown -> 0.45 = bug curl -> 1.0 = full open)
 		const wingOpen = new Float32Array(WINGS.length).fill(0);
+		const wingVel = new Float32Array(WINGS.length);
 		let smoothEnergy = 0;
 		let smoothBass = 0;
 		let smoothTreble = 0;
+		let smoothClipFrac = 0;
 		let prevBass = 0;
 		let peakDrive = 0.55; // Adaptive dynamic ceiling so quiet-to-loud tracks use the full 0..1 wing travel
 		let resonance = 0; // 0..1 sustained Third Impact phase escalation
@@ -895,7 +897,7 @@
 				const n = freqBuf.length;
 
 				for (let i = 1; i < n; i++) {
-					if ((freqBuf[i] ?? 0) >= 230) clippingBins++;
+					if ((freqBuf[i] ?? 0) >= 220) clippingBins++;
 				}
 
 				let eSum = 0;
@@ -950,32 +952,40 @@
 			const resTarget = live ? Math.min(1, smoothEnergy * 1.45) : 0;
 			resonance += (resTarget - resonance) * Math.min(1, dt * (resTarget > resonance ? 0.55 : 0.35));
 
-			// Cohesive mechanical FK wing choreography with >=2 clipping bins full-extension rule:
+			// Cohesive mechanical FK wing choreography with >=3 clipping bins (>= 220/255) & critically-damped smoothing:
 			// - Silence -> 0.0 (lotus crown)
 			// - Non-clipping audio -> nearer midway point (0.0 .. ~0.58)
-			// - >= 2 FFT frequency bins clipping (>= 230/255) -> full extension (1.0)
-			const baseDrive = smoothEnergy * 0.72 + curBass * 0.34;
+			// - >= 3 FFT frequency bins clipping (>= 220/255) -> full extension (1.0)
+			const baseDrive = smoothEnergy * 0.72 + smoothBass * 0.34;
 			if (live && baseDrive > peakDrive) {
 				peakDrive += (baseDrive - peakDrive) * Math.min(1, dt * 4.5);
 			} else {
 				peakDrive = Math.max(0.42, peakDrive - dt * 0.08);
 			}
-			const isClippingFull = live && clippingBins >= 2;
-			const clipFrac = live ? Math.min(1, clippingBins / 2) : 0;
+			const rawClipFrac = live ? Math.min(1, clippingBins / 3) : 0;
+			const clipRate = rawClipFrac > smoothClipFrac ? 6.5 : 2.6;
+			smoothClipFrac += (rawClipFrac - smoothClipFrac) * Math.min(1, dt * clipRate);
+			const isClippingFull = live && clippingBins >= 3;
+
 			for (let w = 0; w < WINGS.length; w++) {
 				const spec = WINGS[w];
 				let bSum = 0;
 				for (let b = spec.bandStart; b <= spec.bandEnd; b++) bSum += bandLevels[b];
 				const octLvl = bSum / (spec.bandEnd - spec.bandStart + 1);
-				const rawDrive = (baseDrive + octLvl * 0.28) / Math.max(0.42, peakDrive * 1.12);
+				const rawDrive = (baseDrive + octLvl * 0.24) / Math.max(0.42, peakDrive * 1.12);
 				const midDrive = Math.min(0.58, Math.pow(Math.max(0, rawDrive), 1.08) * 0.58);
-				const targetOpen = !live || frameEnergy <= 0.008
-					? 0
-					: isClippingFull
-						? 1
-						: Math.min(0.88, midDrive + clipFrac * (0.85 - midDrive));
-				const rate = targetOpen > wingOpen[w] ? (isClippingFull ? 13.5 : 10.5) : 4.2;
-				wingOpen[w] += (targetOpen - wingOpen[w]) * Math.min(1, dt * rate);
+				const targetOpen =
+					!live || smoothEnergy <= 0.008
+						? 0
+						: isClippingFull
+							? 1
+							: Math.min(0.95, midDrive + smoothClipFrac * (0.95 - midDrive));
+
+				// Critically-damped spring eliminates abrupt direction reversals & micro-jitter
+				const omega = targetOpen > wingOpen[w] ? 6.2 : 3.6;
+				const accel = (targetOpen - wingOpen[w]) * omega * omega - wingVel[w] * (2 * omega);
+				wingVel[w] += accel * dt;
+				wingOpen[w] = Math.max(0, Math.min(1, wingOpen[w] + wingVel[w] * dt));
 			}
 
 			// Reverberating concentric Anti-A.T. Field waves & hexagonal impact shockwaves
