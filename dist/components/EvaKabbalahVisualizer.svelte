@@ -536,7 +536,7 @@
 			drawFlankingPlaque(ctx, pl.x, pl.y, pl.w, pl.h, pl.stemToX, pl.stemY, pl.lines);
 		}
 
-		// 6) All 10 Sephiroth nodes (double concentric rings + 10 radial Hebrew Sephiroth + inner divine name)
+		// 6) All 10 Sephiroth static inner discs & divine names (outer Hebrew glyph rings spin in place as wheels!)
 		for (const s of SEPHIROTH) {
 			const dg = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, NODE_R);
 			dg.addColorStop(0, 'rgba(66, 94, 228, 0.62)');
@@ -546,48 +546,6 @@
 			ctx.beginPath();
 			ctx.arc(s.x, s.y, NODE_R, 0, Math.PI * 2);
 			ctx.fill();
-
-			ctx.strokeStyle = 'rgba(176, 200, 255, 0.5)';
-			ctx.lineWidth = 1.65;
-			ctx.beginPath();
-			ctx.arc(s.x, s.y, NODE_R, 0, Math.PI * 2);
-			ctx.stroke();
-
-			ctx.strokeStyle = 'rgba(250, 252, 255, 0.98)';
-			ctx.lineWidth = 0.74;
-			ctx.beginPath();
-			ctx.arc(s.x, s.y, NODE_R, 0, Math.PI * 2);
-			ctx.stroke();
-
-			ctx.strokeStyle = 'rgba(186, 210, 255, 0.46)';
-			ctx.lineWidth = 1.1;
-			ctx.beginPath();
-			ctx.arc(s.x, s.y, INNER_R, 0, Math.PI * 2);
-			ctx.stroke();
-
-			ctx.strokeStyle = 'rgba(248, 251, 255, 0.96)';
-			ctx.lineWidth = 0.56;
-			ctx.beginPath();
-			ctx.arc(s.x, s.y, INNER_R, 0, Math.PI * 2);
-			ctx.stroke();
-
-			const ringR = (INNER_R + NODE_R) * 0.5;
-			ctx.save();
-			ctx.font = '700 2.55px "Times New Roman", "Frank Ruhl Libre", serif';
-			ctx.textAlign = 'center';
-			ctx.textBaseline = 'middle';
-			ctx.fillStyle = 'rgba(248, 251, 255, 0.96)';
-			for (let g = 0; g < 10; g++) {
-				const a = (g / 10) * Math.PI * 2 - Math.PI * 0.5;
-				const gx = s.x + Math.cos(a) * ringR;
-				const gy = s.y + Math.sin(a) * ringR;
-				ctx.save();
-				ctx.translate(gx, gy);
-				ctx.rotate(a + Math.PI * 0.5);
-				ctx.fillText(ANNULUS_NAMES[g], 0, 0);
-				ctx.restore();
-			}
-			ctx.restore();
 
 			ctx.textAlign = 'center';
 			ctx.textBaseline = 'middle';
@@ -607,90 +565,80 @@
 	}
 
 	/**
-	 * Draw the 9 Mass Production Eva orbital formation & sacred geometric astrolabe behind the Tree,
-	 * rotating continuously at tempo-synced speed (matching EoE Third Impact sky encirclement).
+	 * Pre-bake a single 4x supersampled rotating Sephira wheel sprite:
+	 * double concentric rings, 10 subtle spoke ticks, and the 10 radial Hebrew Sephiroth names
+	 * so every Sephira rotates smoothly in place like an astrolabe wheel driven by audio amplitude.
 	 */
-	function drawNineEvaOrbitalRing(
-		ctx: CanvasRenderingContext2D,
-		orbitAngle: number,
-		energy: number,
-		beatFlash: number,
-		bandLevels: Float32Array
-	) {
-		const cy = 118;
-		const rx = 186;
-		const ry = 98;
+	const WHEEL_PAD = 3;
+	const WHEEL_HALF = NODE_R + WHEEL_PAD;
 
-		ctx.save();
-		ctx.globalCompositeOperation = 'lighter';
+	function buildSephiraWheelSprite(): HTMLCanvasElement {
+		const scale = 4;
+		const size = Math.ceil(WHEEL_HALF * 2);
+		const off = document.createElement('canvas');
+		off.width = size * scale;
+		off.height = size * scale;
+		const ctx = off.getContext('2d');
+		if (!ctx) return off;
 
-		// Delicate outer & inner sacred astrolabe ellipses
-		ctx.strokeStyle = `rgba(148, 182, 255, ${(0.12 + energy * 0.2 + beatFlash * 0.16).toFixed(3)})`;
-		ctx.lineWidth = 0.65;
+		ctx.scale(scale, scale);
+		const c = size * 0.5;
+
+		// Outer ring (soft glow + crisp white-lavender stroke)
+		ctx.strokeStyle = 'rgba(176, 200, 255, 0.5)';
+		ctx.lineWidth = 1.65;
 		ctx.beginPath();
-		ctx.ellipse(CX, cy, rx, ry, 0, 0, Math.PI * 2);
+		ctx.arc(c, c, NODE_R, 0, Math.PI * 2);
 		ctx.stroke();
 
-		ctx.strokeStyle = `rgba(128, 166, 255, ${(0.08 + energy * 0.14).toFixed(3)})`;
-		ctx.setLineDash([3, 5]);
+		ctx.strokeStyle = 'rgba(250, 252, 255, 0.98)';
+		ctx.lineWidth = 0.74;
 		ctx.beginPath();
-		ctx.ellipse(CX, cy, rx * 0.86, ry * 0.86, 0, 0, Math.PI * 2);
+		ctx.arc(c, c, NODE_R, 0, Math.PI * 2);
 		ctx.stroke();
-		ctx.setLineDash([]);
 
-		// 9 Mass Production Eva nodes connected by faint enneagram chords
-		const pts: Array<[number, number]> = [];
-		for (let i = 0; i < 9; i++) {
-			const a = orbitAngle + (i / 9) * Math.PI * 2;
-			pts.push([CX + Math.cos(a) * rx, cy + Math.sin(a) * ry]);
-		}
+		// Inner ring
+		ctx.strokeStyle = 'rgba(186, 210, 255, 0.46)';
+		ctx.lineWidth = 1.1;
+		ctx.beginPath();
+		ctx.arc(c, c, INNER_R, 0, Math.PI * 2);
+		ctx.stroke();
 
-		// Faint 9-point star chords pulsing gently on beats
-		if (energy > 0.08 || beatFlash > 0.05) {
-			ctx.strokeStyle = `rgba(168, 202, 255, ${(0.06 + energy * 0.1 + beatFlash * 0.14).toFixed(3)})`;
-			ctx.lineWidth = 0.45;
+		ctx.strokeStyle = 'rgba(248, 251, 255, 0.96)';
+		ctx.lineWidth = 0.56;
+		ctx.beginPath();
+		ctx.arc(c, c, INNER_R, 0, Math.PI * 2);
+		ctx.stroke();
+
+		// 10 delicate wheel spoke ticks between the radial Hebrew names so rotation reads crisply
+		ctx.strokeStyle = 'rgba(218, 232, 255, 0.52)';
+		ctx.lineWidth = 0.36;
+		for (let g = 0; g < 10; g++) {
+			const a = ((g + 0.5) / 10) * Math.PI * 2 - Math.PI * 0.5;
 			ctx.beginPath();
-			for (let i = 0; i < 9; i++) {
-				const p0 = pts[i];
-				const p1 = pts[(i + 2) % 9];
-				ctx.moveTo(p0[0], p0[1]);
-				ctx.lineTo(p1[0], p1[1]);
-			}
+			ctx.moveTo(c + Math.cos(a) * (INNER_R + 0.4), c + Math.sin(a) * (INNER_R + 0.4));
+			ctx.lineTo(c + Math.cos(a) * (NODE_R - 0.4), c + Math.sin(a) * (NODE_R - 0.4));
 			ctx.stroke();
 		}
 
-		// Each Mass Production Eva winged silhouette + luminous contrail arc
-		for (let i = 0; i < 9; i++) {
-			const a = orbitAngle + (i / 9) * Math.PI * 2;
-			const [px, py] = pts[i];
-			const bLvl = bandLevels[i % 10];
-
-			// Silver-violet orbital contrail behind each Eva
-			const trailSpan = 0.16 + energy * 0.16;
-			ctx.strokeStyle = `rgba(195, 222, 255, ${(0.22 + bLvl * 0.42).toFixed(3)})`;
-			ctx.lineWidth = 0.9 + bLvl * 0.8;
-			ctx.beginPath();
-			ctx.ellipse(CX, cy, rx, ry, 0, a - trailSpan, a);
-			ctx.stroke();
-
-			// Tiny glowing white winged Eva sigil tangent to the orbit
-			const tang = Math.atan2(Math.cos(a) * ry, -Math.sin(a) * rx);
+		// 10 radial Hebrew Sephiroth names around the spinning wheel annulus
+		const ringR = (INNER_R + NODE_R) * 0.5;
+		ctx.font = '700 2.55px "Times New Roman", "Frank Ruhl Libre", serif';
+		ctx.textAlign = 'center';
+		ctx.textBaseline = 'middle';
+		ctx.fillStyle = 'rgba(248, 251, 255, 0.96)';
+		for (let g = 0; g < 10; g++) {
+			const a = (g / 10) * Math.PI * 2 - Math.PI * 0.5;
+			const gx = c + Math.cos(a) * ringR;
+			const gy = c + Math.sin(a) * ringR;
 			ctx.save();
-			ctx.translate(px, py);
-			ctx.rotate(tang);
-			const ws = 3.2 + bLvl * 2.2 + beatFlash * 1.4;
-			ctx.fillStyle = `rgba(244, 250, 255, ${(0.68 + bLvl * 0.32).toFixed(3)})`;
-			ctx.beginPath();
-			ctx.moveTo(2.4, 0);
-			ctx.lineTo(-1.8, -ws);
-			ctx.lineTo(-0.5, 0);
-			ctx.lineTo(-1.8, ws);
-			ctx.closePath();
-			ctx.fill();
+			ctx.translate(gx, gy);
+			ctx.rotate(a + Math.PI * 0.5);
+			ctx.fillText(ANNULUS_NAMES[g], 0, 0);
 			ctx.restore();
 		}
 
-		ctx.restore();
+		return off;
 	}
 
 	/**
@@ -951,13 +899,6 @@
 		hue: number; // 0 = white-lavender, 1 = ice-cyan (Serpent ascent), 2 = molten gold (Lightning descent)
 	}
 
-	interface SephiraRipple {
-		sephiraId: number;
-		progress: number;
-		intensity: number;
-		gold: boolean;
-	}
-
 	interface SkyMote {
 		x: number;
 		y: number;
@@ -969,6 +910,7 @@
 	onMount(() => {
 		const skyBackdrop = buildSkyBackdrop();
 		const kircherDiagram = buildKircherDiagram();
+		const sephiraWheel = buildSephiraWheelSprite();
 
 		// Dedicated emissive glow layer + fast half-res Gaussian optical bloom buffer
 		const glowCanvas = document.createElement('canvas');
@@ -981,17 +923,17 @@
 		let cachedH = 0;
 
 		const bandLevels = new Float32Array(10);
-		const bandPeaks = new Float32Array(10);
 		const prevBands = new Float32Array(10);
 		const wingSpecBins = new Float32Array(20);
+		// Per-Sephira wheel rotation angle & alternating clockwork spin directions (Mercy CW, Severity CCW, Center alternating)
+		const wheelAngles = new Float32Array(10);
+		const wheelDirs = [1, 1, -1, 1, -1, -1, 1, -1, 1, -1];
 		let smoothBass = 0;
 		let smoothMid = 0;
 		let smoothTreble = 0;
 		let smoothEnergy = 0;
 
-		// Tempo-locked 9-Eva orbital angle + beat / Lightning Flash cascade state
-		let orbitAngle = -Math.PI * 0.5;
-		let estimatedBpm = 120;
+		// Beat / Lightning Flash cascade state
 		let lastBeatMs = 0;
 		let beatFlash = 0;
 		let prevBassForBeat = 0;
@@ -1002,7 +944,6 @@
 		let lightningCooldown = 0;
 
 		const pulses: ChannelPulse[] = [];
-		const ripples: SephiraRipple[] = [];
 		const motes: SkyMote[] = Array.from({ length: 34 }, (_, i) => ({
 			x: prand(i * 4.7 + 1) * W,
 			y: 18 + prand(i * 9.3 + 2) * (H - 28),
@@ -1062,7 +1003,6 @@
 					prevBands[b] = bandLevels[b];
 					const lerp = raw > bandLevels[b] ? 0.52 : 0.16;
 					bandLevels[b] += (raw - bandLevels[b]) * lerp;
-					bandPeaks[b] = Math.max(bandLevels[b], bandPeaks[b] - dt * 0.42);
 				}
 
 				// 20 finer spectrum bins to sculpt the horizontal fiery Wings of Light
@@ -1086,7 +1026,6 @@
 						0.09 * Math.sin(tSec * 1.15 - b * 0.55) +
 						0.04 * Math.sin(tSec * 2.3 + b * 1.1);
 					bandLevels[b] += (wave - bandLevels[b]) * 0.1;
-					bandPeaks[b] = Math.max(bandLevels[b], bandPeaks[b] - dt * 0.3);
 				}
 				for (let s = 0; s < 20; s++) {
 					wingSpecBins[s] += (0.08 + 0.06 * Math.sin(tSec * 2.1 + s * 0.4) - wingSpecBins[s]) * 0.12;
@@ -1103,18 +1042,13 @@
 			smoothTreble += (trebleRaw - smoothTreble) * 0.32;
 			smoothEnergy += (energyRaw - smoothEnergy) * 0.25;
 
-			// Real-time tempo & beat onset detector (drives 9-Eva orbital revolution & Lightning Flash of Creation!)
+			// Real-time beat onset detector (drives Lightning Flash of Creation!)
 			const bassFlux = Math.max(0, bassRaw - prevBassForBeat);
 			prevBassForBeat = bassRaw;
 			beatFlash = Math.max(0, beatFlash - dt * 3.8);
 			lightningCooldown = Math.max(0, lightningCooldown - dt);
 
 			if (live && bassFlux > 0.085 && bassRaw > 0.34 && nowMs - lastBeatMs > 260) {
-				const intervalMs = nowMs - lastBeatMs;
-				if (lastBeatMs > 0 && intervalMs >= 260 && intervalMs <= 1200) {
-					const instBpm = 60000 / intervalMs;
-					estimatedBpm = estimatedBpm * 0.8 + Math.max(70, Math.min(185, instBpm)) * 0.2;
-				}
 				lastBeatMs = nowMs;
 				beatFlash = Math.min(1, 0.55 + bassRaw * 0.65);
 
@@ -1127,39 +1061,24 @@
 				}
 			}
 
-			// Tempo-synced 9-Eva orbital rotation (1 full revolution per 16 beats when live; calm drift in standby)
-			const beatsPerSec = live ? estimatedBpm / 60 : 0.4;
-			orbitAngle += dt * (beatsPerSec / 16) * Math.PI * 2;
+			// Rotate all 10 Sephiroth wheels in place driven directly by each node's FFT band amplitude
+			for (let i = 0; i < 10; i++) {
+				const lvl = bandLevels[i];
+				const spinSpeed = live ? 0.12 + Math.pow(lvl, 1.15) * 5.2 : 0.08;
+				wheelAngles[i] += dt * wheelDirs[i] * spinSpeed;
+			}
 
 			// Advance Lightning Flash of Creation cascade down the 10 Sephiroth
 			if (lightningActive) {
-				const prevStep = Math.floor(lightningProgress);
 				lightningProgress += dt * 16.5;
-				const curStep = Math.floor(lightningProgress);
-				if (curStep > prevStep && curStep >= 0 && curStep < LIGHTNING_ORDER.length && ripples.length < 22) {
-					ripples.push({
-						sephiraId: LIGHTNING_ORDER[curStep],
-						progress: 0,
-						intensity: lightningIntensity,
-						gold: true
-					});
-				}
 				if (lightningProgress >= LIGHTNING_ORDER.length + 2.5) {
 					lightningActive = false;
 				}
 			}
 
-			// Spawn per-Sephira transient ripples & directional channel pulses (Lightning descent + Serpent ascent)
+			// Spawn directional channel pulses (Lightning descent + Serpent ascent)
 			for (let b = 0; b < 10; b++) {
 				const delta = bandLevels[b] - prevBands[b];
-				if (live && delta > 0.08 && bandLevels[b] > 0.34 && ripples.length < 20) {
-					ripples.push({
-						sephiraId: b,
-						progress: 0,
-						intensity: Math.min(1, bandLevels[b] * 1.15),
-						gold: b === 5
-					});
-				}
 				if (live && delta > 0.055 && bandLevels[b] > 0.26 && pulses.length < 52) {
 					for (let cIdx = 0; cIdx < CHANNELS.length; cIdx++) {
 						const ch = CHANNELS[cIdx];
@@ -1234,14 +1153,22 @@
 					}
 					ctx.restore();
 
-					// LAYER 2: Tempo-synced 9 Mass Production Eva orbital encirclement & astrolabe
-					drawNineEvaOrbitalRing(ctx, orbitAngle, smoothEnergy, beatFlash, bandLevels);
-
-					// LAYER 3: Crimson-gold Unit-01 Wings of Light BODY (composited BEHIND Kircher diagram so text stays 100% legible!)
+					// LAYER 2: Crimson-gold Unit-01 Wings of Light BODY (composited BEHIND Kircher diagram so text stays 100% legible!)
 					drawFieryCross(ctx, 'body', tSec, smoothBass, smoothMid, smoothTreble, smoothEnergy, wingSpecBins, timeBuf, live);
 
-					// LAYER 4: 4x Supersampled Exact Athanasius Kircher (1652) Systema Sephiroticum Diagram
+					// LAYER 3: 4x Supersampled Exact Athanasius Kircher (1652) Systema Sephiroticum Diagram
 					ctx.drawImage(kircherDiagram, 0, 0, W, H);
+
+					// LAYER 4: 10 Rotating Sephiroth Wheels spinning in place driven by each band's amplitude
+					const wheelDrawSize = WHEEL_HALF * 2;
+					for (let i = 0; i < SEPHIROTH.length; i++) {
+						const s = SEPHIROTH[i];
+						ctx.save();
+						ctx.translate(s.x, s.y);
+						ctx.rotate(wheelAngles[i]);
+						ctx.drawImage(sephiraWheel, -WHEEL_HALF, -WHEEL_HALF, wheelDrawSize, wheelDrawSize);
+						ctx.restore();
+					}
 
 					// LAYER 5: Emissive Audio-Visualizer Layer rendered onto glowCanvas -> half-res Gaussian bloom -> additive composite
 					if (glowCtx && bloomCtx) {
@@ -1275,61 +1202,7 @@
 							glowCtx.stroke();
 						}
 
-						// B) Living 10-Sephiroth Circular Spectrum Instruments (10-sector annulus meter + peak-hold ring)
-						for (let i = 0; i < SEPHIROTH.length; i++) {
-							const s = SEPHIROTH[i];
-							const lvl = bandLevels[s.band];
-							const pk = bandPeaks[s.band];
-							const litSectors = Math.round(lvl * 10);
-
-							// 10 radial annulus sectors illuminating proportionally to band energy!
-							const midR = (INNER_R + NODE_R) * 0.5;
-							for (let g = 0; g < litSectors; g++) {
-								const a0 = (g / 10) * Math.PI * 2 - Math.PI * 0.5 - Math.PI / 11;
-								const a1 = a0 + (Math.PI * 2) / 11.5;
-								glowCtx.strokeStyle =
-									i === 5
-										? `rgba(255, 226, 138, ${(0.28 + lvl * 0.45).toFixed(3)})`
-										: `rgba(196, 226, 255, ${(0.24 + lvl * 0.42).toFixed(3)})`;
-								glowCtx.lineWidth = NODE_R - INNER_R - 1.2;
-								glowCtx.beginPath();
-								glowCtx.arc(s.x, s.y, midR, a0, a1);
-								glowCtx.stroke();
-							}
-
-							// Expanding concentric resonance ring + peak-hold halo around the Sephira
-							const auraR = NODE_R * (1.06 + lvl * 0.65);
-							const ag = glowCtx.createRadialGradient(s.x, s.y, INNER_R * 0.5, s.x, s.y, auraR);
-							if (i === 5) {
-								ag.addColorStop(0, `rgba(255, 232, 165, ${(0.22 + lvl * 0.44).toFixed(3)})`);
-								ag.addColorStop(0.55, `rgba(255, 132, 68, ${(0.12 + lvl * 0.26).toFixed(3)})`);
-								ag.addColorStop(1, 'rgba(255, 60, 40, 0)');
-							} else {
-								ag.addColorStop(0, `rgba(236, 246, 255, ${(0.12 + lvl * 0.38).toFixed(3)})`);
-								ag.addColorStop(0.55, `rgba(148, 186, 255, ${(0.08 + lvl * 0.25).toFixed(3)})`);
-								ag.addColorStop(1, 'rgba(95, 132, 255, 0)');
-							}
-							glowCtx.fillStyle = ag;
-							glowCtx.beginPath();
-							glowCtx.arc(s.x, s.y, auraR, 0, Math.PI * 2);
-							glowCtx.fill();
-
-							// Crisp peak-hold outer resonance arc
-							if (pk > 0.22) {
-								const pkR = NODE_R + 1.1 + pk * 3.8;
-								const sweep = pk * Math.PI * 2;
-								glowCtx.strokeStyle =
-									i === 5
-										? `rgba(255, 236, 152, ${(pk * 0.85).toFixed(3)})`
-										: `rgba(195, 236, 255, ${(pk * 0.78).toFixed(3)})`;
-								glowCtx.lineWidth = 0.85;
-								glowCtx.beginPath();
-								glowCtx.arc(s.x, s.y, pkR, -Math.PI * 0.5, -Math.PI * 0.5 + sweep);
-								glowCtx.stroke();
-							}
-						}
-
-						// C) 3-Pillar Live Flanking Plaque Meters (Left Severity vs. Right Mercy spectral balance)
+						// B) 3-Pillar Live Flanking Plaque Meters (Left Severity vs. Right Mercy spectral balance)
 						for (const pl of PLAQUES) {
 							const lvl = bandLevels[pl.band];
 							if (lvl < 0.14) continue;
@@ -1350,26 +1223,7 @@
 							glowCtx.fillRect(barX, pl.y + pl.h - 2.1, barW, 1.35);
 						}
 
-						// D) Expanding shockwave rings around triggered Sephiroth
-						for (let i = ripples.length - 1; i >= 0; i--) {
-							const rip = ripples[i];
-							rip.progress += dt * 1.55;
-							if (rip.progress >= 1) {
-								ripples.splice(i, 1);
-								continue;
-							}
-							const s = SEPHIROTH[rip.sephiraId];
-							const r = NODE_R * (1.0 + rip.progress * 0.9);
-							glowCtx.strokeStyle = rip.gold
-								? `rgba(255, 228, 128, ${((1 - rip.progress) * rip.intensity * 0.85).toFixed(3)})`
-								: `rgba(198, 232, 255, ${((1 - rip.progress) * rip.intensity * 0.7).toFixed(3)})`;
-							glowCtx.lineWidth = rip.gold ? 1.25 : 0.9;
-							glowCtx.beginPath();
-							glowCtx.arc(s.x, s.y, r, 0, Math.PI * 2);
-							glowCtx.stroke();
-						}
-
-						// E) Kabbalistic "Lightning Flash of Creation" (Flaming Sword) zigzag cascade down Kether -> Malchuth!
+						// C) Kabbalistic "Lightning Flash of Creation" (Flaming Sword) zigzag cascade down Kether -> Malchuth!
 						if (lightningActive) {
 							for (let seg = 0; seg < LIGHTNING_ORDER.length - 1; seg++) {
 								const age = lightningProgress - seg;
