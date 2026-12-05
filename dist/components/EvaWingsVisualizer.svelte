@@ -952,18 +952,18 @@
 			const resTarget = live ? Math.min(1, smoothEnergy * 1.45) : 0;
 			resonance += (resTarget - resonance) * Math.min(1, dt * (resTarget > resonance ? 0.55 : 0.35));
 
-			// Cohesive mechanical FK wing choreography with >=3 clipping bins full-extension rule:
+			// Cohesive mechanical FK wing choreography with >=2 clipping bins full-extension rule:
 			// - Silence -> 0.0 (lotus crown)
 			// - Non-clipping audio -> nearer midway point (0.0 .. ~0.58)
-			// - >= 3 FFT frequency bins clipping (>= 248/255) -> full extension (1.0)
+			// - >= 2 FFT frequency bins clipping (>= 248/255) -> full extension (1.0)
 			const baseDrive = smoothEnergy * 0.72 + curBass * 0.34;
 			if (live && baseDrive > peakDrive) {
 				peakDrive += (baseDrive - peakDrive) * Math.min(1, dt * 4.5);
 			} else {
 				peakDrive = Math.max(0.42, peakDrive - dt * 0.08);
 			}
-			const isClippingFull = live && clippingBins >= 3;
-			const clipFrac = live ? Math.min(1, clippingBins / 3) : 0;
+			const isClippingFull = live && clippingBins >= 2;
+			const clipFrac = live ? Math.min(1, clippingBins / 2) : 0;
 			for (let w = 0; w < WINGS.length; w++) {
 				const spec = WINGS[w];
 				let bSum = 0;
