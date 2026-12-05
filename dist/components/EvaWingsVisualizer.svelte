@@ -897,7 +897,7 @@
 				const n = freqBuf.length;
 
 				for (let i = 1; i < n; i++) {
-					if ((freqBuf[i] ?? 0) >= 248) clippingBins++;
+					if ((freqBuf[i] ?? 0) >= 230) clippingBins++;
 				}
 
 				let eSum = 0;
@@ -955,7 +955,7 @@
 			// Cohesive mechanical FK wing choreography with >=2 clipping bins full-extension rule:
 			// - Silence -> 0.0 (lotus crown)
 			// - Non-clipping audio -> nearer midway point (0.0 .. ~0.58)
-			// - >= 2 FFT frequency bins clipping (>= 248/255) -> full extension (1.0)
+			// - >= 2 FFT frequency bins clipping (>= 230/255) -> full extension (1.0)
 			const baseDrive = smoothEnergy * 0.72 + curBass * 0.34;
 			if (live && baseDrive > peakDrive) {
 				peakDrive += (baseDrive - peakDrive) * Math.min(1, dt * 4.5);
