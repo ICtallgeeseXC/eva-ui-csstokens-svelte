@@ -802,6 +802,7 @@
 		let smoothBass = 0;
 		let smoothTreble = 0;
 		let prevBass = 0;
+		let peakDrive = 0.55; // Adaptive dynamic ceiling so quiet-to-loud tracks use the full 0..1 wing travel
 		let resonance = 0; // 0..1 sustained Third Impact phase escalation
 		let waveCooldown = 0;
 		let waveCursor = 0;
@@ -946,16 +947,23 @@
 			const resTarget = live ? Math.min(1, smoothEnergy * 1.45) : 0;
 			resonance += (resTarget - resonance) * Math.min(1, dt * (resTarget > resonance ? 0.55 : 0.35));
 
-			// Cohesive mechanical FK wing choreography (72% overall energy/bass + 28% per-octave nuance)
-			// Base state with NO sound -> 0.0 (Img 10 lotus crown); unfolds smoothly through Imgs 5–9 bug-fold -> Imgs 2–3 open
+			// Cohesive mechanical FK wing choreography with wide dynamic amplitude range:
+			// Adaptive peak ceiling keeps quiet/mid/loud passages spread across lotus (0.0) -> bug-fold (~0.42) -> full fan (1.0)
+			const baseDrive = smoothEnergy * 0.72 + curBass * 0.34;
+			if (live && baseDrive > peakDrive) {
+				peakDrive += (baseDrive - peakDrive) * Math.min(1, dt * 4.5);
+			} else {
+				peakDrive = Math.max(0.42, peakDrive - dt * 0.08);
+			}
 			for (let w = 0; w < WINGS.length; w++) {
 				const spec = WINGS[w];
 				let bSum = 0;
 				for (let b = spec.bandStart; b <= spec.bandEnd; b++) bSum += bandLevels[b];
 				const octLvl = bSum / (spec.bandEnd - spec.bandStart + 1);
-				const rawDrive = smoothEnergy * 1.6 + curBass * 0.65 + octLvl * 0.45;
-				const targetOpen = live && frameEnergy > 0.015 ? Math.min(1, Math.pow(rawDrive, 0.72)) : 0;
-				const rate = targetOpen > wingOpen[w] ? 8.5 : 3.2;
+				const rawDrive = (baseDrive + octLvl * 0.28) / Math.max(0.42, peakDrive * 1.12);
+				const targetOpen =
+					live && frameEnergy > 0.008 ? Math.min(1, Math.pow(Math.max(0, rawDrive), 1.08)) : 0;
+				const rate = targetOpen > wingOpen[w] ? 10.5 : 4.2;
 				wingOpen[w] += (targetOpen - wingOpen[w]) * Math.min(1, dt * rate);
 			}
 
